@@ -30,13 +30,13 @@ class _GeoFields(BaseModel):
 class DistributorCreate(_GeoFields):
     area_id: uuid.UUID
     kelurahan_id: Optional[int] = None
-    kode_distributor: str
     nama_perusahaan: str
     pemilik: str
     no_telepon: Optional[str] = None
     email_perusahaan: Optional[EmailStr] = None
     alamat_lengkap: Optional[str] = None
     npwp: Optional[str] = None
+    pic_user_id: Optional[uuid.UUID] = None
 
     @field_validator("npwp")
     @classmethod
@@ -75,6 +75,7 @@ class DistributorUpdate(_GeoFields):
     alamat_lengkap: Optional[str] = None
     status: Optional[str] = None
     npwp: Optional[str] = None
+    pic_user_id: Optional[uuid.UUID] = None
 
     @field_validator("npwp")
     @classmethod
@@ -104,6 +105,7 @@ class DistributorResponse(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
+    pic_user_id: Optional[uuid.UUID] = None
 
     class Config:
         from_attributes = True

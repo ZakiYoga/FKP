@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.distributor import Distributor
 from app.models.user import User
+from app.models.role import Role
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, get_current_user_with_role, require_permission_dep
@@ -41,6 +42,7 @@ from app.schemas.distributor import (
     DistributorUserAdd, DistributorUserResponse,
     DistributorListPage, DistributorStatusSummary,
 )
+from app.schemas.user import UserBriefResponse
 from app.services import distributor_service
 from app.services.wilayah_service import attach_wilayah
 
@@ -75,6 +77,7 @@ async def list_distributors(
         )
     items = [DistributorResponse.model_validate(d) for d in rows]
     await attach_wilayah(db, items)
+    await distributor_service.attach_pic(db, items)
     return items
 
 
@@ -104,6 +107,7 @@ async def list_distributors_paginated(
         )
     page_data["items"] = [DistributorResponse.model_validate(d) for d in page_data["items"]]
     await attach_wilayah(db, page_data["items"])
+    await distributor_service.attach_pic(db, page_data["items"])
     return page_data
 
 
@@ -132,10 +136,21 @@ async def list_distributors_public(db: AsyncSession = Depends(get_db)):
     rows = result.all()
     return [{"id": str(r.id), "nama_perusahaan": r.nama_perusahaan, "kode_distributor": r.kode_distributor, "alamat_lengkap": r.alamat_lengkap} for r in rows]
 
+
+@router.get("/assignable-users", response_model=List[UserBriefResponse], summary="User yang bisa jadi PIC distributor")
+async def list_assignable_pic_users(
+    area_id: uuid.UUID = Query(..., description="Area distributor tujuan"),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission_dep("distributor.manage")),
+):
+    return await distributor_service.get_assignable_pic_users(db, area_id)
+
+
 @router.get("/mine", response_model=List[DistributorDetailResponse], summary="Distributor milik saya (profile)")
 async def list_my_distributors(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """Distributor tempat user login terdaftar. can_edit true hanya jika is_primary."""
     return await distributor_service.list_my_distributors(user=user, db=db)
+
 
 @router.post("/", response_model=DistributorResponse, status_code=201, summary="Buat distributor baru")
 async def create_distributor(
@@ -143,7 +158,11 @@ async def create_distributor(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_permission_dep("distributor.manage")),
 ):
-    return await distributor_service.create_distributor(data, db)
+    d = await distributor_service.create_distributor(data, db)
+    resp = DistributorResponse.model_validate(d)
+    await attach_wilayah(db, [resp])   # opsional, lihat catatan di bawah
+    await distributor_service.attach_pic(db, [resp])
+    return resp
 
 
 @router.get("/{distributor_id}", response_model=DistributorDetailResponse, summary="Detail distributor")
@@ -164,7 +183,11 @@ async def update_distributor(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_permission_dep("distributor.manage")),
 ):
-    return await distributor_service.update_distributor(distributor_id, data, db)
+    d = await distributor_service.update_distributor(distributor_id, data, db)
+    resp = DistributorResponse.model_validate(d)
+    await attach_wilayah(db, [resp])   # opsional
+    await distributor_service.attach_pic(db, [resp])
+    return resp
 
 
 @router.patch("/{distributor_id}/profile", response_model=DistributorDetailResponse, summary="Edit distributor oleh user primary")

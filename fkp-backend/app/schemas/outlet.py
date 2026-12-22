@@ -21,7 +21,6 @@ def _norm_kode_pos(v: Optional[str]) -> Optional[str]:
 
 class OutletCreate(BaseModel):
     distributor_id: uuid.UUID
-    kode_outlet: str
     nama_toko: str
     pemilik_toko: str
     tipe_toko: TipeToko

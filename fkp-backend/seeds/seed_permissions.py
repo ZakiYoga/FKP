@@ -476,10 +476,11 @@ PERMISSION_CATALOG: List[Dict] = [
     },
 
     # ── 4.13 Module sample — Sample Shipment (BARU, modul Juli 2026) ───────
-    # CATATAN: mapping role di bawah adalah USULAN AWAL berdasarkan alur
-    # kerja umum (pihak yang submit FKP mengirim sample; warehouse & QC
-    # menangani inbound). Mohon dikonfirmasi/disesuaikan sebelum go-live —
-    # ini area yang belum eksplisit dibahas di dokumen requirement.
+    # Pemisahan tugas (diputuskan 17 Nov 2026):
+    #   - Pengirim (outlet/distributor/sc_spv): daftarkan & konfirmasi terkirim
+    #   - Warehouse: terima & serahkan ke QC (serah terima fisik)
+    #   - QC: periksa sample (hasil uji = bukti keputusan)
+    #   - admin_ho: TIDAK ikut alur fisik/pemeriksaan; hanya batalkan & lihat.
     {
         "code": "sample.create",
         "module": "sample", "action": "create",
@@ -499,14 +500,14 @@ PERMISSION_CATALOG: List[Dict] = [
         "module": "sample", "action": "receive",
         "label": "Terima Sample di Warehouse",
         "deskripsi": "Update status delivered → received_by_warehouse, wajib nomor_tanda_terima.",
-        "roles": ["warehouse", "admin_ho"],
+        "roles": ["warehouse"],
     },
     {
         "code": "sample.forward_qc",
         "module": "sample", "action": "forward_qc",
         "label": "Serahkan Sample ke QC",
         "deskripsi": "Update status received_by_warehouse → forwarded_to_qc.",
-        "roles": ["warehouse", "admin_ho"],
+        "roles": ["warehouse"],
     },
     {
         "code": "sample.examine",
@@ -514,9 +515,9 @@ PERMISSION_CATALOG: List[Dict] = [
         "label": "Periksa Sample (QC)",
         "deskripsi": (
             "Mulai & selesaikan pemeriksaan (forwarded_to_qc → under_qc_review → "
-            "examined), isi hasil_pemeriksaan (internal only)."
+            "examined), isi hasil_pemeriksaan (internal only). Hanya QC."
         ),
-        "roles": ["qc", "admin_ho"],
+        "roles": ["qc"],
     },
     {
         "code": "sample.cancel",
@@ -534,6 +535,17 @@ PERMISSION_CATALOG: List[Dict] = [
             "tetap disaring internal-only di response schema terlepas dari permission ini."
         ),
         "roles": ["admin_ho", "qc", "rsm", "direktur", "warehouse", "apsm", "sc_spv", "distributor", "outlet"],
+    },
+    {
+        "code": "sample.view_all",
+        "module": "sample", "action": "view_all",
+        "label": "Lihat Semua Sample Masuk (halaman Sample Masuk)",
+        "deskripsi": (
+            "Melihat daftar sample lintas FKP dan ringkasan jumlah per status "
+            "(halaman Sample Masuk). Role internal HO saja; role pengirim "
+            "memakai endpoint per-FKP."
+        ),
+        "roles": ["warehouse", "qc", "admin_ho"],
     },
 
     # ── 4.14 Module warehouse — Surat Jalan barang pengganti (BARU) ────────
@@ -602,6 +614,7 @@ PERMISSION_CATALOG: List[Dict] = [
         ),
         "roles": ["admin_ho"],
     },
+
     # ── 4.16 Module fkp — Export Excel (BARU, rencana-export-excel-fkp v2.0) ─
     {
         "code": "fkp.export_excel",
@@ -674,6 +687,78 @@ PERMISSION_CATALOG: List[Dict] = [
         "label": "Kelola BAPKP",
         "deskripsi": "Mengelola data BAPKP untuk suatu FKP.",
         "roles": ["qc"],
+    },
+
+    # ── 4.17 Module fkp — Data Investigasi Komplain / Lab QC (BARU) ────────
+    # Lampiran BAPKP. Data INTERNAL ONLY: outlet/distributor/sc_spv/apsm tidak
+    # diberi akses. 'superadmin' tidak disebut (bypass via Role.is_superadmin).
+    # Lapis 2 (guard role hardcode) ada di investigasi_qc_service.py.
+    {
+        "code": "fkp.investigasi_qc.view",
+        "module": "fkp", "action": "investigasi_qc.view",
+        "label": "Lihat Data Investigasi QC",
+        "deskripsi": (
+            "Melihat data investigasi komplain (hasil uji sample, data kiriman, "
+            "data produksi) dan mengunduh PDF lampiran BAPKP. Internal only."
+        ),
+        "roles": ["qc", "admin_ho", "rsm", "direktur"],
+    },
+    {
+        "code": "fkp.investigasi_qc.edit",
+        "module": "fkp", "action": "investigasi_qc.edit",
+        "label": "Isi Data Investigasi QC",
+        "deskripsi": (
+            "Mengisi/mengubah data investigasi komplain per item FKP di halaman "
+            "Lab Pemeriksaan QC. Hanya saat status in_investigation, investigated, "
+            "rsm_approval_final, accepted, atau in_process."
+        ),
+        "roles": ["qc"],
+    },
+
+    # ── 4.18 Module import — Import data massal CSV/XLSX (BARU) ────────────
+    # Hanya MENAMBAH data baru (yang sudah ada dilewati). Cakupan data per role
+    # TIDAK diatur di sini, melainkan dicek per baris di service layer:
+    #   - admin_ho / superadmin : semua distributor
+    #   - distributor           : distributor miliknya (DistributorUser)
+    #   - sc_spv                : distributor yang di-handle (ScSpvDistributor)
+    #   - apsm                  : distributor di area yang dia pegang (Area.pic_user_id)
+    # RSM sengaja TIDAK diberi akses import. Pembatalan import hanya superadmin
+    # (cek Role.is_superadmin, tidak perlu permission). 'superadmin' tidak disebut
+    # (bypass via Role.is_superadmin).
+    {
+        "code": "outlet.import_outlets",
+        "module": "outlet", "action": "import_outlets",
+        "label": "Import Outlet (CSV/XLSX)",
+        "deskripsi": (
+            "Mengunggah file CSV/XLSX untuk menambah outlet secara massal "
+            "(pratinjau lalu konfirmasi). Outlet yang sudah ada dilewati. "
+            "Cakupan distributor dicek di service layer sesuai role."
+        ),
+        "roles": ["admin_ho", "distributor", "sc_spv", "apsm"],
+    },
+    {
+        "code": "distributor.import_distributors",
+        "module": "distributor", "action": "import_distributors",
+        "label": "Import Distributor (CSV/XLSX)",
+        "deskripsi": (
+            "Mengunggah file CSV/XLSX untuk menambah distributor secara massal "
+            "(pratinjau lalu konfirmasi). Distributor yang sudah ada dilewati. "
+            "APSM hanya boleh untuk area yang dia pegang (dicek di service layer)."
+        ),
+        "roles": ["admin_ho", "apsm"],
+    },
+    # ── 4.19 Module signature — Aset tanda tangan digital milik sendiri (BARU) ─
+    # Hanya mengelola aset MILIK SENDIRI (kepemilikan dicek di service layer).
+    # Role = semua role yang bisa menandatangani FKP.
+    {
+        "code": "signature.manage_own",
+        "module": "signature", "action": "manage_own",
+        "label": "Kelola Tanda Tangan Digital Sendiri",
+        "deskripsi": (
+            "Melihat, menambah, menonaktifkan, dan pratinjau aset tanda tangan "
+            "digital milik sendiri (nama terang + gambar ttd)."
+        ),
+        "roles": ["outlet", "distributor", "sc_spv", "apsm", "admin_ho", "rsm", "direktur"],
     },
 ]
 

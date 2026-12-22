@@ -23,7 +23,7 @@ File upload:
 Modul yang terdaftar: Auth, Users, Roles, Areas, Distributors, Outlets,
 Products, Hierarchy, FKP, Notifications, Outlet Registrations, Testimoni,
 Public Tracking, RBAC Admin, Sample Shipment, Sample Inbox, Warehouse Surat Jalan,
-BAPKP.
+BAPKP, Dashboard, Signature Assets (aset tanda tangan digital milik sendiri).
 Router Debug serta dokumentasi API (/docs, /redoc, /openapi.json) hanya aktif
 bila settings.APP_ENV bernilai "development" atau "local". Bila APP_ENV tidak
 diset atau bernilai lain, dianggap production dan semuanya dimatikan
@@ -34,6 +34,7 @@ BAPKP (SPP/QC/FORM/25) berbeda dari Berita Acara Pemusnahan (SPP/QC/FORM 26).
 Route Berita Acara Pemusnahan ada di dalam fkp.router
 (/api/fkp/{fkp_id}/berita-acara*), route BAPKP di /api/fkp/{fkp_id}/bapkp/....
 """
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -44,6 +45,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.core.signature_storage import siapkan_signature_dir
+from app.core.validation_errors import daftarkan_handler_validasi
 from app.core.uploads import FOTO_PRODUK_DIR
 
 # Avatar pengguna bersifat publik (tag <img> FE tidak bisa kirim token).
@@ -61,6 +64,16 @@ async def lifespan(app: FastAPI):
     # ── Startup ──────────────────────────────────────────────────────────────
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     print(f"✅ Upload dir siap: {settings.UPLOAD_DIR}")
+    # Aset tanda tangan: gagal start bila tidak valid (lihat signature_storage.py).
+    signature_dir = siapkan_signature_dir(static_dirs=[FOTO_PRODUK_DIR, AVATAR_DIR])
+    print(f"✅ Signature dir siap: {signature_dir}")
+    if not settings.DEBUG and not settings.TRUSTED_PROXIES.strip():
+        logging.getLogger(__name__).warning(
+            "TRUSTED_PROXIES kosong: IP klien = IP peer langsung. Di belakang nginx tanpa "
+            "uvicorn --proxy-headers semua pengunjung akan terlihat sebagai IP proxy (rate "
+            "limit verifikasi publik dan IP audit ttd berbagi satu bucket). Isi TRUSTED_PROXIES "
+            "dengan CIDR proxy, mis. 127.0.0.1/32,172.18.0.0/16."
+        )
     print(f"✅ {settings.APP_NAME} v{settings.APP_VERSION} berjalan")
     yield
     # ── Shutdown ─────────────────────────────────────────────────────────────
@@ -78,6 +91,9 @@ app = FastAPI(
 )
 
 # ─── CORS ─────────────────────────────────────────────────────────────────────
+# 422 tanpa membocorkan password/rahasia lain yang ikut di body (lihat validation_errors.py).
+daftarkan_handler_validasi(app)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -113,7 +129,8 @@ from app.api.endpoints import (
     outlet_registrations, hierarchy, notifications,
     testimoni, public_tracking,
     debug, rbac_admin, sample_router, warehouse_router, warehouse_inbox_router,
-    bapkp_router, sample_inbox_router,
+    bapkp_router, investigasi_qc_router, sample_inbox_router, dashboard,
+    signature_assets, public_verifikasi,
 )
 
 # Fail-closed: router Debug hanya dipasang bila APP_ENV eksplisit development/local.
@@ -146,6 +163,10 @@ app.include_router(sample_inbox_router.router,      prefix="/api/samples",      
 app.include_router(warehouse_router.router,         prefix="/api/fkp",                  tags=["Warehouse Surat Jalan"])
 app.include_router(warehouse_inbox_router.router,   prefix="/api/warehouse",            tags=["Warehouse Surat Jalan Inbox"])
 app.include_router(bapkp_router.router,             prefix="/api/fkp",                  tags=["BAPKP"])
+app.include_router(investigasi_qc_router.router, prefix="/api/fkp", tags=["Investigasi QC"])
+app.include_router(dashboard.router,                prefix="/api/dashboard",            tags=["Dashboard"])
+app.include_router(signature_assets.router,         prefix="/api/signature-assets",     tags=["Signature Assets"])
+app.include_router(public_verifikasi.router,        prefix="/api/public/verifikasi",    tags=["Public Verifikasi"])
 
 # ─── Health check ─────────────────────────────────────────────────────────────
 @app.get("/", tags=["Health"])

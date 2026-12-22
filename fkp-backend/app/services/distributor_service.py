@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import HTTPException
 from sqlalchemy import Case, func, or_
 from sqlmodel import select
+from app.models.role import Role
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.wilayah_service import attach_wilayah, ensure_kelurahan
 
@@ -33,6 +34,7 @@ from app.models.distributor import Distributor, DistributorUser
 from app.models.sc_spv import ScSpvDistributor
 from app.models.area import Area
 from app.models.user import User
+from app.services.kode_generator import generate_kode_distributor
 from app.schemas.distributor import (
     DistributorCreate, DistributorSelfUpdate, DistributorUpdate, DistributorResponse,
     DistributorUserAdd, DistributorUserResponse,
@@ -92,7 +94,118 @@ async def _build_scoped_distributor_query(
 
     return query
 
+async def validate_pic_area_consistency(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    area_id: uuid.UUID,
+    exclude_distributor_id: Optional[uuid.UUID] = None,
+) -> None:
+    """User tidak boleh jadi PIC distributor di area lain."""
+    query = (
+        select(Distributor)
+        .join(DistributorUser, DistributorUser.distributor_id == Distributor.id)
+        .where(
+            DistributorUser.user_id == user_id,
+            DistributorUser.is_primary == True,
+            Distributor.area_id != area_id,
+        )
+    )
+    if exclude_distributor_id:
+        query = query.where(Distributor.id != exclude_distributor_id)
 
+    konflik = (await db.execute(query)).scalars().all()
+    if konflik:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"User ini sudah menjadi PIC distributor di area lain "
+                f"(contoh: '{konflik[0].nama_perusahaan}'). "
+                f"Satu user hanya boleh menjadi PIC distributor dalam satu area yang sama."
+            ),
+        )
+
+# ─── PIC DISTRIBUTOR (DistributorUser.is_primary) ─────────────────────────────
+
+async def _get_pic_map(db: AsyncSession, distributor_ids: List[uuid.UUID]) -> Dict[uuid.UUID, uuid.UUID]:
+    if not distributor_ids:
+        return {}
+    rows = await db.execute(
+        select(DistributorUser.distributor_id, DistributorUser.user_id).where(
+            DistributorUser.distributor_id.in_(distributor_ids),
+            DistributorUser.is_primary == True,
+        )
+    )
+    return {did: uid for did, uid in rows.all()}
+
+
+async def attach_pic(db: AsyncSession, items: list) -> None:
+    """Isi pic_user_id pada list DistributorResponse."""
+    pic = await _get_pic_map(db, [i.id for i in items])
+    for i in items:
+        i.pic_user_id = pic.get(i.id)
+
+
+async def get_assignable_pic_users(db: AsyncSession, area_id: uuid.UUID) -> List[User]:
+    konflik_subquery = (
+        select(DistributorUser.user_id)
+        .join(Distributor, Distributor.id == DistributorUser.distributor_id)
+        .where(DistributorUser.is_primary == True, Distributor.area_id != area_id)
+        .scalar_subquery()
+    )
+    result = await db.execute(
+        select(User)
+        .join(Role, Role.id == User.role_id)
+        .where(
+            User.is_active == True,
+            Role.kode_role == "distributor",
+            User.id.notin_(konflik_subquery),
+        )
+        .order_by(User.first_name, User.last_name)
+    )
+    return result.scalars().all()
+
+
+async def set_distributor_pic(
+    db: AsyncSession,
+    distributor_id: uuid.UUID,
+    area_id: uuid.UUID,
+    user_id: Optional[uuid.UUID],
+) -> None:
+    rows = (await db.execute(
+        select(DistributorUser).where(DistributorUser.distributor_id == distributor_id)
+    )).scalars().all()
+
+    if user_id and any(du.user_id == user_id and du.is_primary for du in rows):
+        return
+
+    if user_id:
+        valid = (await db.execute(
+            select(User.id)
+            .join(Role, Role.id == User.role_id)
+            .where(User.id == user_id, User.is_active == True, Role.kode_role == "distributor")
+        )).first()
+        if not valid:
+            raise HTTPException(status_code=400, detail="User PIC harus berstatus aktif dan ber-role distributor.")
+        await validate_pic_area_consistency(
+            db, user_id, area_id, exclude_distributor_id=distributor_id,
+        )
+
+    target = None
+    for du in rows:
+        if user_id and du.user_id == user_id:
+            target = du
+        elif du.is_primary:
+            du.is_primary = False
+            db.add(du)
+
+    if user_id:
+        if target:
+            target.is_primary = True
+            db.add(target)
+        else:
+            db.add(DistributorUser(distributor_id=distributor_id, user_id=user_id, is_primary=True))
+            
+            
 # ─── LIST (dengan filter role) ────────────────────────────────────────────────
 
 async def list_distributors_by_role(
@@ -287,6 +400,7 @@ async def get_distributor_detail(
     await _assert_readable(distributor_id, user, kode_role, db)
     membership = await _get_membership(user.id, distributor_id, db)
     data = _to_detail(distributor, membership)
+    data["pic_user_id"] = (await _get_pic_map(db, [distributor_id])).get(distributor_id)
     await attach_wilayah(db, [data])
     return data
 
@@ -364,23 +478,19 @@ async def update_my_distributor(
 # ─── CREATE ───────────────────────────────────────────────────────────────────
 
 async def create_distributor(data: DistributorCreate, db: AsyncSession) -> Distributor:
-    area_result = await db.execute(select(Area).where(Area.id == data.area_id))
-    if not area_result.scalar_one_or_none():
-        raise HTTPException(status_code=400, detail="Area tidak ditemukan.")
-
     await ensure_kelurahan(db, data.kelurahan_id)
 
-    kode_check = await db.execute(
-        select(Distributor).where(Distributor.kode_distributor == data.kode_distributor)
-    )
-    if kode_check.scalar_one_or_none():
-        raise HTTPException(
-            status_code=400,
-            detail=f"Kode distributor '{data.kode_distributor}' sudah digunakan.",
-        )
+    # Generate di transaksi yang sama dengan insert (kunci baris area dipegang sampai commit).
+    # Sekaligus memvalidasi area: "Area tidak ditemukan" dilempar dari sini.
+    try:
+        kode = await generate_kode_distributor(db, data.area_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
-    distributor = Distributor(**data.model_dump())
+    distributor = Distributor(**data.model_dump(exclude={"pic_user_id"}), kode_distributor=kode)
     db.add(distributor)
+    if data.pic_user_id:
+        await set_distributor_pic(db, distributor.id, data.area_id, data.pic_user_id)
     await db.commit()
     await db.refresh(distributor)
     return distributor
@@ -414,9 +524,13 @@ async def update_distributor(
         await ensure_kelurahan(db, data.kelurahan_id)
 
     update_data = data.model_dump(exclude_none=True)
+    update_data.pop("pic_user_id", None)
     for key, value in update_data.items():
         setattr(distributor, key, value)
     distributor.updated_at = datetime.now(timezone.utc)
+
+    if "pic_user_id" in data.model_fields_set:
+        await set_distributor_pic(db, distributor.id, distributor.area_id, data.pic_user_id)
 
     db.add(distributor)
     await db.commit()
@@ -462,7 +576,7 @@ async def list_distributor_users(
 async def add_distributor_user(
     distributor_id: uuid.UUID, data: DistributorUserAdd, db: AsyncSession
 ) -> DistributorUser:
-    await get_distributor(distributor_id, db)
+    distributor = await get_distributor(distributor_id, db)
 
     existing = await db.execute(
         select(DistributorUser).where(
@@ -474,6 +588,10 @@ async def add_distributor_user(
         raise HTTPException(status_code=400, detail="User sudah terdaftar di distributor ini.")
 
     if data.is_primary:
+        await validate_pic_area_consistency(
+            db, data.user_id, distributor.area_id, exclude_distributor_id=distributor_id,
+        )
+                
         old_primary = await db.execute(
             select(DistributorUser).where(
                 DistributorUser.distributor_id == distributor_id,

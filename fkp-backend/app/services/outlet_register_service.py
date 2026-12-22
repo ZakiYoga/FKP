@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 from fastapi import BackgroundTasks
 from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import session
 from sqlmodel import select
 from passlib.context import CryptContext
 
@@ -59,6 +60,8 @@ from app.services.authz_helpers import (
     get_scoped_distributor_ids,
     assert_distributor_in_scope,
 )
+from app.services.kode_generator import generate_kode_outlet
+
 
 logger = logging.getLogger(__name__)
 
@@ -67,19 +70,6 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 # Role yang berhak mengelola registrasi outlet (selain superadmin, yang selalu
 # dicek lewat is_superadmin()).
 REGISTRATION_MANAGER_ROLES = ("admin_ho", "distributor", "sc_spv", "apsm")
-
-
-async def _generate_kode_outlet(session: AsyncSession) -> str:
-    """Generate kode outlet unik: OTL-YYYYMMDD-XXXX"""
-    today = datetime.now(timezone.utc).strftime("%Y%m%d")
-    prefix = f"OTL-{today}-"
-
-    result = await session.execute(
-        select(Outlet).where(Outlet.kode_outlet.like(f"{prefix}%"))
-    )
-    existing = result.scalars().all()
-    seq = str(len(existing) + 1).zfill(4)
-    return f"{prefix}{seq}"
 
 async def _get_outlet_or_404(
     outlet_id: uuid.UUID, session: AsyncSession, *, for_update: bool = False
@@ -152,7 +142,12 @@ async def register_outlet(
     await session.flush()   # dapatkan new_user.id sebelum commit
 
     # 5. Generate kode & buat Outlet (status="pending")
-    kode_outlet = await _generate_kode_outlet(session)
+    try:
+        kode_outlet = await generate_kode_outlet(session, payload.distributor_id)
+    except ValueError as e:
+        raise ValueError(str(e))
+
+
     new_outlet = Outlet(
         distributor_id=payload.distributor_id,
         kode_outlet=kode_outlet,

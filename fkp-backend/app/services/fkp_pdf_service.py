@@ -5,11 +5,14 @@ Service generate PDF Formulir Keluhan Pelanggan (FKP) — Jinja2 + WeasyPrint.
 
 ALUR (baca dari bawah ke atas kalau mau menelusuri dari router):
 
-  generate_fkp_pdf()                 ← dipanggil router; query semua data dari DB
+  generate_fkp_pdf()                 ← dipanggil router
+    └─ bangun_context_fkp()          ← query semua data dari DB (juga dipakai pratinjau HTML)
     ├─ _get_kode_tracking_fkp()      ← nomor FKP{DDMMYY}{urutan}
     ├─ _get_tanggal_diterima_qc()    ← dari FkpStatusLog
-    ├─ _get_apsm_reviewer_name()     ← dari FkpStatusLog
+    ├─ _get_user_id_log()            ← pelaku transisi (reviewer APSM, RSM jalur Direktur)
+    ├─ ambil_ttd_aktif()             ← FkpSignature aktif + gambar aset (hash diverifikasi)
     ├─ build_fkp_context()           ← ORM objects → dict untuk template
+    │    ├─ susun_kolom_ttd()            ← kolom tanda tangan dinamis 4/5
     │    ├─ _build_pelanggan_context()   ← outlet, fallback distributor
     │    └─ _build_item_context()        ← 1 item produk + lampirannya
     └─ generate_fkp_pdf_from_context()
@@ -36,9 +39,26 @@ Kode tracking (header dokumen):
   FKP{DDMMYY}{urutan 3 digit}, tanpa underscore. Tanggal & urutan dihitung
   per hari kalender WIB dari tanggal_pengajuan.
 
-Tanda tangan kolom ke-4 (dinamis, saling eksklusif):
-  fkp.approved_by_direktur terisi  → "Direktur"
-  fkp.approved_by_rsm_final terisi → "MSM" (jalur cepat)
+Tanda tangan (Tahap 4 — tanda tangan digital):
+  Kolom DINAMIS mengikuti jalur (bukan lagi kolom ke-4 yang bergantung pada
+  approved_by_*):
+    jalur approval_rsm      → 4 kolom: Pengaju, APSM, Admin (Marketing), RSM (MSM)
+    jalur approval_direktur → 5 kolom: + Direktur  (RSM selalu tercetak)
+  Lebar tiap kolom = 100 / jumlah kolom.
+  Jalur dibaca dari fkp.jalur. Sebelum admin_ho_review() jalur masih None padahal PDF
+  sudah bisa diunduh sejak 'submitted': dipakai aturan yang SAMA dengan
+  admin_ho_review (total zak+ball+karton ≤ BATAS_QTY_DIREKTUR → RSM) sebagai tampilan
+  sementara.
+  Isi tiap kolom, dari FkpSignature berstatus ACTIVE:
+    gambar ttd (file aset, hash diverifikasi) + nama terang + tanggal dari signed_at (WIB);
+    pengaju + satu baris instansi (snapshot signer_instansi). Approver tanpa baris
+    instansi (jabatan sudah di header kolom).
+  Slot TANPA ttd aktif (FKP lama / belum ditandatangani) memakai tampilan lama:
+  nama dari sumber lama, tanpa gambar, tanggal kosong (pengaju: tanggal pengajuan).
+  APSM yang juga pengaju hanya punya SATU ttd (slot pengaju); kolom APSM menampilkan
+  ttd yang sama.
+  File aset yang hilang / hash tidak cocok → generate PDF GAGAL (tidak ada PDF yang
+  tampak "tanpa ttd" padahal di DB tertulis sudah ditandatangani).
 
 Dependencies:
     pip install weasyprint jinja2 "qrcode[pil]"
@@ -49,7 +69,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import func
@@ -97,6 +117,15 @@ _FOTO_EXPIRED_KODE_LINKED = {"expired", "kode_produksi"}
 # 'kemasan_plastik', 'lainnya') masuk ke checkbox "Lainnya".
 _KONDISI_SAMPLE_BAKU = ("utuh", "terbuka")
 
+# Header kolom tanda tangan per slot: (judul, keterangan kecil).
+_LABEL_KOLOM_TTD: Dict[str, Tuple[str, str]] = {
+    "pengaju":  ("Diajukan Oleh", "(Outlet / Distributor)"),
+    "apsm":     ("Direview Oleh", "(APSM)"),
+    "admin":    ("Diketahui Oleh", "(Marketing)"),
+    "rsm":      ("Disetujui Oleh", "(MSM)"),
+    "direktur": ("Disetujui Oleh", "(Direktur)"),
+}
+
 
 # ═════════════════════════════════════════════════════════════════════════════
 # 2. BUILDER CONTEXT (ORM → dict untuk template)
@@ -137,6 +166,24 @@ def _build_pelanggan_context(
 
     return None
 
+def hitung_kondisi_lainnya(
+    kondisi: Optional[str],
+    kondisi_sample_lainnya: Optional[str],
+) -> Tuple[bool, str]:
+    """
+    (kondisi_lainnya_aktif, kondisi_lainnya_teks). utuh / terbuka punya checkbox sendiri;
+    sisanya ('kemasan_plastik', 'lainnya') dicentang di "Lainnya". Dipakai bersama oleh
+    PDF FKP dan PDF BAPKP supaya logikanya tidak bercabang.
+    """
+    from app.models.fkp import KondisiSample
+
+    kondisi = kondisi or ""
+    aktif = bool(kondisi) and kondisi not in _KONDISI_SAMPLE_BAKU
+    if not aktif:
+        return False, ""
+    label = KondisiSample.LABELS.get(kondisi, "")
+    teks = kondisi_sample_lainnya or (label if kondisi != "lainnya" else "")
+    return True, teks
 
 def _build_item_context(
     item: "FkpItem",
@@ -187,14 +234,9 @@ def _build_item_context(
     # ── d. Kondisi sample: utuh / terbuka punya checkbox sendiri, sisanya
     #       ('kemasan_plastik', 'lainnya') dicentang di "Lainnya".
     kondisi = item.kondisi_sample or ""
-    kondisi_label = KondisiSample.LABELS.get(kondisi, "")
-    kondisi_lainnya_aktif = bool(kondisi) and kondisi not in _KONDISI_SAMPLE_BAKU
-    if kondisi_lainnya_aktif:
-        kondisi_lainnya_teks = item.kondisi_sample_lainnya or (
-            kondisi_label if kondisi != "lainnya" else ""
-        )
-    else:
-        kondisi_lainnya_teks = ""
+    kondisi_lainnya_aktif, kondisi_lainnya_teks = hitung_kondisi_lainnya(
+        item.kondisi_sample, item.kondisi_sample_lainnya
+    )
 
     # ── e. Rekomendasi APSM (label bahasa Indonesia).
     rekomendasi_fisik = MetodePenangananFisik.LABELS.get(
@@ -247,12 +289,16 @@ def build_fkp_context(
     base_url:            str = "",
     fkp_kode_tracking:   str = "",
     tanggal_diterima_qc: Optional[datetime] = None,
+    ttd_aktif:           Optional[Dict[str, dict]] = None,
 ) -> Dict:
-    """Terima ORM objects langsung → bangun context Jinja2."""
-    from app.models.fkp import (
-        JenisKeluhan, KondisiSample, MetodePenangananFisik,
-        RekomendasiTipe, BATAS_QTY_DIREKTUR, KEMASAN_DIHITUNG_JALUR,
-    )
+    """
+    Terima ORM objects langsung → bangun context Jinja2.
+
+    ttd_aktif: {slot: {nama, instansi, signed_at, image_base64, user_id}} dari ttd digital
+    yang aktif (lihat ambil_ttd_aktif). None/kosong → semua kolom memakai tampilan lama
+    (nama dari parameter *_name, tanpa gambar).
+    """
+    from app.models.signature import SLOT_PER_JALUR
 
     # ── 1. Kelompokkan attachment per item ───────────────────────────────────
     att_by_item: Dict[str, List] = {}
@@ -273,12 +319,29 @@ def build_fkp_context(
     tracking_url   = f"{base_url.rstrip('/')}/track/{fkp.id}"
     qr_code_base64 = generate_qr_base64(tracking_url)
 
-    # ── 5. Jalur cepat vs reguler → menentukan baris catatan MSM ─────────────
-    # CATATAN: sengaja menjumlah qty SEMUA kemasan (termasuk pcs/renceng).
-    # Aturan backend (_hitung_total_qty_jalur) hanya menghitung zak/ball/karton;
-    # disamakan nanti setelah aturan pcs/renceng final.
-    total_qty      = sum(item.qty for item in items)
-    is_jalur_cepat = total_qty <= BATAS_QTY_DIREKTUR
+    # ── 5. Jalur → kolom ttd + baris catatan MSM ──────────────────────────────
+    # Jalur dibaca dari fkp.jalur (bukan lagi menjumlah qty semua kemasan, yang bisa
+    # berbeda dari aturan backend). Sebelum admin_ho_review: tampilan sementara dengan
+    # aturan yang sama (lihat tentukan_jalur_tampilan).
+    from app.models.fkp import JalurFkp
+
+    jalur_tampilan = tentukan_jalur_tampilan(
+        fkp.jalur, hitung_total_qty_jalur_tampilan(items)
+    )
+    is_jalur_cepat = jalur_tampilan != JalurFkp.APPROVAL_DIREKTUR
+
+    kolom_ttd = susun_kolom_ttd(
+        slots             = list(SLOT_PER_JALUR[jalur_tampilan]),
+        ttd_aktif         = ttd_aktif or {},
+        nama_lama         = {
+            "pengaju":  submitted_by_name,
+            "apsm":     apsm_name,
+            "admin":    marketing_name,
+            "rsm":      rsm_final_name,
+            "direktur": direktur_name,
+        },
+        tanggal_pengajuan = fkp.tanggal_pengajuan,
+    )
 
     label_catatan_msm_final = (
         "Catatan MSM (Persetujuan Akhir)" if is_jalur_cepat else "Catatan MSM (Resolusi)"
@@ -313,12 +376,112 @@ def build_fkp_context(
         "catatan_msm_final":       fkp.catatan_rsm_resolusi or "-",
         "label_catatan_msm_final": label_catatan_msm_final,
         "is_jalur_cepat":          is_jalur_cepat,
+        "jalur_tampilan":          jalur_tampilan,
+        "kolom_ttd":               kolom_ttd,
         # aset & meta dokumen
         "logo_base64":             load_logo_base64(),
         "qr_code_base64":          qr_code_base64,
         "generated_at":            datetime.now(timezone.utc),
         "fkp_kode_tracking":       fkp_kode_tracking,
     }
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# 2b. TANDA TANGAN (Tahap 4) — fungsi murni, tanpa DB
+# ═════════════════════════════════════════════════════════════════════════════
+
+def hitung_total_qty_jalur_tampilan(items: List["FkpItem"]) -> int:
+    """
+    Total qty klaim untuk penentuan jalur, dengan aturan yang SAMA dengan
+    fkp_service._hitung_total_qty_jalur: hanya zak/ball/karton, tanpa konversi, basis qty
+    saat pengajuan, kemasan efektif = item.jenis_kemasan (fallback product.jenis_kemasan).
+    Dipakai HANYA untuk tampilan sementara saat fkp.jalur belum ditetapkan.
+    """
+    from app.models.fkp import KEMASAN_DIHITUNG_JALUR
+
+    total = 0
+    for item in items:
+        kemasan = item.jenis_kemasan or (item.product.jenis_kemasan if item.product else None)
+        if kemasan in KEMASAN_DIHITUNG_JALUR:
+            total += item.qty
+    return total
+
+
+def tentukan_jalur_tampilan(jalur: Optional[str], total_qty_jalur: int) -> str:
+    """
+    Jalur untuk menyusun kolom ttd. fkp.jalur bila terisi; bila None (sebelum
+    admin_ho_review) → aturan admin_ho_review (tepat BATAS_QTY_DIREKTUR masih jalur RSM).
+    Jalur pcs tidak punya formulir (endpoint menolaknya) → tata letak jalur RSM.
+    """
+    from app.models.fkp import BATAS_QTY_DIREKTUR, JalurFkp
+
+    if jalur in (JalurFkp.APPROVAL_RSM, JalurFkp.APPROVAL_DIREKTUR):
+        return jalur
+    if jalur is None and total_qty_jalur > BATAS_QTY_DIREKTUR:
+        return JalurFkp.APPROVAL_DIREKTUR
+    return JalurFkp.APPROVAL_RSM
+
+
+def terapkan_aturan_apsm_satu_slot(
+    ttd_aktif: Dict[str, dict], apsm_reviewer_id
+) -> Dict[str, dict]:
+    """
+    APSM yang juga pengaju hanya punya satu ttd (slot pengaju). Bila slot APSM kosong dan
+    reviewer APSM adalah penandatangan slot pengaju, kolom APSM menampilkan ttd pengaju
+    yang sama. Return salinan; tidak mengubah argumen.
+    """
+    hasil = dict(ttd_aktif)
+    pengaju = hasil.get("pengaju")
+    if (
+        "apsm" not in hasil
+        and pengaju is not None
+        and apsm_reviewer_id is not None
+        and pengaju.get("user_id") == apsm_reviewer_id
+    ):
+        hasil["apsm"] = dict(pengaju)
+    return hasil
+
+
+def susun_kolom_ttd(
+    slots: List[str],
+    ttd_aktif: Dict[str, dict],
+    nama_lama: Dict[str, str],
+    tanggal_pengajuan: Optional[datetime] = None,
+) -> List[Dict]:
+    """
+    Susun kolom ttd untuk template. `slots` menentukan jumlah/urutan kolom.
+
+    ttd_aktif[slot] = {nama, instansi, signed_at, image_base64, user_id}
+    Slot dengan ttd aktif: nama terang + gambar + tanggal signed_at; baris instansi hanya
+    untuk pengaju. Slot tanpa ttd: nama dari `nama_lama`, tanpa gambar; tanggal kosong
+    (pengaju: tanggal pengajuan) — tampilan sebelum fitur ttd digital.
+    """
+    lebar = f"{100 / len(slots):.4f}".rstrip("0").rstrip(".")
+    kolom = []
+    for slot in slots:
+        judul, kecil = _LABEL_KOLOM_TTD[slot]
+        ttd = ttd_aktif.get(slot)
+        if ttd:
+            nama = ttd["nama"]
+            instansi = ttd.get("instansi") if slot == "pengaju" else None
+            tanggal = ttd["signed_at"]
+            gambar = ttd.get("image_base64")
+        else:
+            nama = nama_lama.get(slot) or ""
+            instansi = None
+            tanggal = tanggal_pengajuan if slot == "pengaju" else None
+            gambar = None
+        kolom.append({
+            "slot":     slot,
+            "judul":    judul,
+            "kecil":    kecil,
+            "nama":     nama,
+            "instansi": instansi,
+            "tanggal":  tanggal,
+            "gambar":   gambar,
+            "lebar":    lebar,
+        })
+    return kolom
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -398,44 +561,85 @@ async def _get_tanggal_diterima_qc(db, fkp) -> Optional[datetime]:
     return result.scalar_one_or_none()
 
 
-async def _get_apsm_reviewer_name(db, fkp) -> str:
-    """
-    Tidak ada kolom khusus untuk reviewer APSM; jejaknya hanya di
-    FkpStatusLog.changed_by pada transisi ke 'apsm_reviewed'.
-    """
+async def _get_user_id_log(db, fkp, status_baru: str):
+    """User yang melakukan transisi PERTAMA ke `status_baru` (FkpStatusLog.changed_by)."""
     from sqlmodel import select as sql_select
-    from app.models.fkp import FkpStatus, FkpStatusLog
+    from app.models.fkp import FkpStatusLog
 
     result = await db.execute(
         sql_select(FkpStatusLog.changed_by)
         .where(
             FkpStatusLog.fkp_id == fkp.id,
-            FkpStatusLog.status_baru == FkpStatus.APSM_REVIEWED,
+            FkpStatusLog.status_baru == status_baru,
         )
         .order_by(FkpStatusLog.changed_at.asc())
         .limit(1)
     )
-    user_id = result.scalar_one_or_none()
-    return await get_user_nama(db, user_id) if user_id else ""
+    return result.scalar_one_or_none()
+
+async def _get_apsm_reviewer_name(db, fkp) -> str:
+    """Nama reviewer APSM (pelaku transisi pertama ke APSM_REVIEWED). "" bila belum ada."""
+    from app.models.fkp import FkpStatus
+
+    reviewer_id = await _get_user_id_log(db, fkp, FkpStatus.APSM_REVIEWED)
+    return await get_user_nama(db, reviewer_id)
+
+async def ambil_ttd_aktif(db, fkp) -> Dict[str, dict]:
+    """
+    Tanda tangan digital AKTIF FKP → {slot: {nama, instansi, signed_at, image_base64, user_id}}.
+
+    Gambar dibaca dari file aset lewat signature_asset_service.load_asset_base64: path
+    dibatasi ke SIGNATURE_DIR dan sha256 file diverifikasi. Bila file hilang/berubah →
+    SignatureAssetError (generate PDF gagal, sengaja; lihat docstring modul). Ttd yang
+    sudah 'superseded' tidak ikut. Keabsahan segel (HMAC) / data pengajuan diperiksa di
+    halaman verifikasi (Tahap 5), bukan di sini.
+    """
+    from fastapi.concurrency import run_in_threadpool
+    from sqlmodel import select as sql_select
+
+    from app.models.signature import (
+        FkpSignature, StatusTtd, UserSignatureAsset,
+    )
+    from app.services import signature_asset_service as asset_svc
+
+    rows = (
+        await db.execute(
+            sql_select(FkpSignature, UserSignatureAsset)
+            .join(UserSignatureAsset, UserSignatureAsset.id == FkpSignature.asset_id)
+            .where(FkpSignature.fkp_id == fkp.id, FkpSignature.status == StatusTtd.ACTIVE)
+        )
+    ).all()
+
+    hasil: Dict[str, dict] = {}
+    for sig, asset in rows:
+        hasil[sig.slot] = {
+            "nama":         sig.signer_nama_terang,
+            "instansi":     sig.signer_instansi,
+            "signed_at":    sig.signed_at,
+            "image_base64": await run_in_threadpool(asset_svc.load_asset_base64, asset),
+            "user_id":      sig.signer_user_id,
+        }
+    return hasil
 
 
 # ═════════════════════════════════════════════════════════════════════════════
 # 5. ENTRY POINT (dipanggil router)
 # ═════════════════════════════════════════════════════════════════════════════
 
-async def generate_fkp_pdf(
+async def bangun_context_fkp(
     fkp_id:     UUID,
     db,
     upload_dir: str = "uploads",
-) -> tuple[bytes, str]:
+) -> tuple[Dict, str]:
     """
-    Query seluruh data FKP dari DB → build context → generate PDF.
-    Return: (pdf_bytes, nomor_fkp)
+    Query seluruh data FKP dari DB → context template.
+    Return: (context, nomor_fkp). Raise ValueError bila FKP tidak ada.
+    Dipakai generate_fkp_pdf() dan pratinjau HTML (satu jalur, tidak ada salinan).
     """
     from sqlmodel import select as sql_select
 
     from app.models.distributor import Distributor
-    from app.models.fkp import FkpAttachment, FkpComplaint, FkpItem
+    from app.models.fkp import FkpAttachment, FkpComplaint, FkpItem, FkpStatus
     from app.models.outlet import Outlet
 
     # ── FkpComplaint ─────────────────────────────────────────────────────────
@@ -476,17 +680,25 @@ async def generate_fkp_pdf(
     attachments = r.scalars().all()
 
     # ── Nama penandatangan (get_user_nama mengembalikan "" untuk None) ───────
+    # Dipakai HANYA untuk slot yang belum punya ttd digital aktif (FKP lama).
+    apsm_reviewer_id  = await _get_user_id_log(db, fkp, FkpStatus.APSM_REVIEWED)
     submitted_by_name = await get_user_nama(db, fkp.submitted_by)
-    apsm_name         = await _get_apsm_reviewer_name(db, fkp)
+    apsm_name         = await get_user_nama(db, apsm_reviewer_id)
     marketing_name    = await get_user_nama(db, fkp.handled_by)
     direktur_name     = await get_user_nama(db, fkp.approved_by_direktur)
-    rsm_final_name    = await get_user_nama(db, fkp.approved_by_rsm_final)
+    # RSM: jalur RSM → approved_by_rsm_final; jalur Direktur tidak punya kolom itu, RSM
+    # yang menyetujui resolusi tercatat sebagai pelaku transisi ke direktur_approval.
+    rsm_final_name    = await get_user_nama(db, fkp.approved_by_rsm_final) or await get_user_nama(
+        db, await _get_user_id_log(db, fkp, FkpStatus.DIREKTUR_APPROVAL)
+    )
+
+    # ── Tanda tangan digital aktif (gambar + nama terang + signed_at) ─────────
+    ttd_aktif = terapkan_aturan_apsm_satu_slot(await ambil_ttd_aktif(db, fkp), apsm_reviewer_id)
 
     # ── Turunan dari status log & nomor tracking ─────────────────────────────
     tanggal_diterima_qc = await _get_tanggal_diterima_qc(db, fkp)
     kode_tracking       = await _get_kode_tracking_fkp(db, fkp)
 
-    # ── Build context & render ───────────────────────────────────────────────
     context = build_fkp_context(
         fkp                 = fkp,
         outlet              = outlet,
@@ -502,6 +714,26 @@ async def generate_fkp_pdf(
         base_url            = settings.FRONTEND_BASE_URL,
         fkp_kode_tracking   = kode_tracking,
         tanggal_diterima_qc = tanggal_diterima_qc,
+        ttd_aktif           = ttd_aktif,
     )
+    return context, fkp.nomor_fkp
 
-    return generate_fkp_pdf_from_context(context), fkp.nomor_fkp
+
+async def generate_fkp_pdf(
+    fkp_id:     UUID,
+    db,
+    upload_dir: str = "uploads",
+    request_id: Optional[str] = None,
+) -> tuple[bytes, str]:
+    from app.services.signature_asset_service import SignatureAssetError
+
+    try:
+        context, nomor_fkp = await bangun_context_fkp(fkp_id, db, upload_dir)
+    except SignatureAssetError as exc:
+        # Detail teknis (path/hash) hanya ke log server, dikaitkan dengan request ID.
+        logger.error(
+            "PDF FKP gagal, aset ttd bermasalah: fkp=%s request_id=%s detail=%s",
+            fkp_id, request_id, exc.detail_log(),
+        )
+        raise  # endpoint yang menerjemahkan ke HTTP 500 + exc.pesan_klien
+    return generate_fkp_pdf_from_context(context), nomor_fkp

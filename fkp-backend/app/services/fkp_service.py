@@ -20,8 +20,8 @@ FKP Service — state machine engine.
   JALUR APPROVAL RSM (jalur = approval_rsm) — total qty klaim saat pengajuan ≤ BATAS_QTY_DIREKTUR
     apsm_reviewed → rsm_approval_final → accepted
       - Admin HO membuat resolusi (buat_resolusi() Fase 1) SAAT status masih
-        rsm_approval_final; rsm_approve_final() menolak approve kalau resolusi
-        belum ada.
+        apsm_reviewed. admin_ho_review() menolak meneruskan ke RSM bila resolusi
+        belum ada. rsm_approve_final() tetap menjaga hal yang sama sebagai pengaman.
       - RSM adalah approval terakhir. Direktur TIDAK PERNAH dilibatkan.
       - QC investigasi PARALEL (qc_catatan_investigasi_paralel()), tidak
         menahan status.
@@ -75,13 +75,6 @@ Dua lapis akses, jangan dicampur:
 VALID_TRANSITIONS dan REVISION_TARGETS tetap hardcode — itu business
 workflow (urutan status), bukan soal "siapa boleh apa".
 
-── CATATAN KEAMANAN ───────────────────────────────────────────────────────
-  - REVISION_TARGETS memuat (APSM_REVIEWED, "admin_ho") -> SUBMITTED supaya
-    admin_ho punya jalur mengembalikan FKP saat status masih apsm_reviewed.
-  - apsm_review() memanggil _check_apsm_area_scope() — apsm hanya boleh
-    mereview FKP distributor di area-nya sendiri (selain permission
-    "fkp.apsm_review").
-
 ── STATUS ITEM ────────────────────────────────────────────────────────────
 status_item per item TIDAK diisi QC. QC hanya mengisi persentase_disetujui_qc
 (rekomendasi/insight). Status resmi berubah di dua titik:
@@ -109,6 +102,9 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.services.authz_helpers import is_superadmin
+from app.services import signature_service as ttd_svc
+from app.services.signature_service import TtdInput
+from app.models.signature import SlotTtd
 
 from app.models.fkp import (
     BATAS_QTY_DIREKTUR, KEMASAN_DIHITUNG_JALUR, KEMASAN_PCS,
@@ -160,23 +156,16 @@ LABEL_TAHAP_PCS = {
 }
 
 # ─── DATA SCOPE (Lapis 2) — TETAP DI KODE, TIDAK MASUK DASHBOARD ─────────────
-# Dipakai oleh list_fkp, list_fkp_penerbitan, get_fkp_detail,
-# validate_fkp_formulir_access — scope baca hierarki ini terpisah dari RBAC
-# action permission, jangan dicampur.
-# "warehouse" termasuk data-scope GLOBAL (single entity 1 HO, tidak dibatasi
-# per lokasi gudang) sehingga list_fkp()/list_fkp_penerbitan()/
-# validate_fkp_formulir_access() konsisten untuk role ini.
+# Data scope BACA (Lapis 2): role yang melihat semua FKP. Warehouse global karena
+# hanya ada satu entitas HO. Keputusan "RSM = global" juga ada di
+# authz_helpers.GLOBAL_ACCESS_ROLES — ubah keduanya bersamaan.
 _ROLE_GLOBAL_ACCESS = {"admin_ho", "qc", "rsm", "direktur", "superadmin", "warehouse"}
-# Keputusan "RSM = global" sudah diresmikan di authz_helpers.py
-# (GLOBAL_ACCESS_ROLES, Kategori E audit RBAC Juni 2026). Duplikasi
-# konstanta ini disengaja, tapi keputusannya HARUS tetap sinkron —
-# kalau salah satu diubah, ubah juga yang lain.
 
-# Role yang secara hierarki punya scope BACA lebih luas (lihat list_fkp dst),
-# tapi untuk WRITE/EDIT hanya boleh terhadap FKP yang mereka buat sendiri
-# (FkpComplaint.submitted_by == user.id). admin_ho, finance, rsm, direktur,
-# qc, superadmin TIDAK kena batasan ini — mereka memang punya wewenang
-# proses lintas-pembuat sesuai alur kerja.
+# Role global yang tidak boleh melihat draft (milik pembuatnya). Hanya superadmin yang melihat semua.
+ROLE_TANPA_DRAFT = _ROLE_GLOBAL_ACCESS - {"superadmin"}
+
+# Role yang boleh membaca lebih luas, tetapi WRITE/EDIT hanya pada FKP buatannya sendiri
+# (FkpComplaint.submitted_by). Role lintas-pembuat (admin_ho, rsm, qc, dst.) tidak dibatasi.
 OWNERSHIP_SCOPED_ROLES = {"outlet", "distributor", "sc_spv", "apsm"}
 
 # Tipe attachment yang dihitung sebagai "foto bukti" saat submit_fkp(). Hanya foto
@@ -233,10 +222,9 @@ VALID_TRANSITIONS = {
         FkpStatus.REJECTED,
     ],
     FkpStatus.DIREKTUR_APPROVAL:        [FkpStatus.ACCEPTED, FkpStatus.REJECTED],
-    # ── Jalur approval RSM ───────────────────────────────────────────────────────
-    # Resolusi SUDAH ADA saat RSM approve (dibuat Admin HO di status ini,
-    # lihat rsm_approve_final()). APSM_REVIEWED = kembalikan untuk revisi,
-    # simetris dengan RSM_APPROVAL_INVESTIGASI.
+    # ── Jalur approval RSM ────────────────────────────────────────────────
+    # Resolusi wajib sudah dibuat Admin HO di apsm_reviewed (dicek admin_ho_review()).
+    # APSM_REVIEWED = dikembalikan untuk revisi.
     FkpStatus.RSM_APPROVAL_FINAL:       [
         FkpStatus.ACCEPTED,
         FkpStatus.APSM_REVIEWED,
@@ -255,17 +243,9 @@ VALID_TRANSITIONS = {
     FkpStatus.CLOSED:                   [],
 }
 
-# Mapping status tujuan -> permission code DEFAULT. Dipakai _validate_transition()
-# bila pemanggil tidak memberi permission_code. VALID_TRANSITIONS (alur status)
-# TETAP hardcode: itu business flow, BUKAN soal "siapa boleh apa".
-#
-# Aksi berikut MENIMPA permission lewat permission_code karena status tujuannya
-# dipakai bersama aksi lain (dan wajib mengisi expected_status):
-#   rsm_approve_final()       → "fkp.rsm_approve_final"
-#   rsm_approve_investigasi() → "fkp.rsm_approve_investigasi"
-#   rsm_approve_resolusi()    → "fkp.rsm_approve_resolusi"
-#   direktur_approve()        → "fkp.direktur_approve"
-# reject_fkp() tetap memakai "fkp.reject".
+# Status tujuan → permission DEFAULT untuk _validate_transition(). Aksi yang status
+# tujuannya dipakai bersama aksi lain (rsm_approve_*, direktur_approve) menimpa lewat
+# permission_code + expected_status. reject_fkp() memakai "fkp.reject".
 STATUS_TO_PERMISSION = {
     FkpStatus.SUBMITTED:                "fkp.submit",
     FkpStatus.APSM_REVIEWED:            "fkp.apsm_review",
@@ -286,30 +266,21 @@ STATUS_TO_PERMISSION = {
     FkpStatus.PCS_DITANGANI_APSM:       "fkp.submit",
 }
 
-# Format: { (status_asal, kode_role): status_tujuan }
-# Business logic mundur (request_revision) — TETAP hardcode, bukan permission.
+# { (status_asal, kode_role): status_tujuan } — alur mundur request_revision().
+# Business flow, bukan permission.
 REVISION_TARGETS = {
-    # APSM meminta revisi saat FKP baru submitted
     (FkpStatus.SUBMITTED,                "apsm"):       FkpStatus.NEED_REVISION,
 
-    # APSM melakukan review ulang terhadap FKP yang sudah direview
+    # Kembali ke tahap review APSM
     (FkpStatus.APSM_REVIEWED,            "apsm"):       FkpStatus.SUBMITTED,
-
-    # Admin HO / Superadmin meminta perbaikan dari tahap review APSM
     (FkpStatus.APSM_REVIEWED,            "admin_ho"):   FkpStatus.SUBMITTED,
     (FkpStatus.APSM_REVIEWED,            "superadmin"): FkpStatus.SUBMITTED,
 
-    # RSM meminta revisi investigasi → kembali ke checkpoint APSM
+    # Dikembalikan ke checkpoint APSM
     (FkpStatus.RSM_APPROVAL_INVESTIGASI, "rsm"):        FkpStatus.APSM_REVIEWED,
-
-    # Admin HO / Superadmin meminta revisi investigasi
     (FkpStatus.RSM_APPROVAL_INVESTIGASI, "admin_ho"):   FkpStatus.APSM_REVIEWED,
     (FkpStatus.RSM_APPROVAL_INVESTIGASI, "superadmin"): FkpStatus.APSM_REVIEWED,
-
-    # RSM meminta revisi final → kembali ke checkpoint APSM
     (FkpStatus.RSM_APPROVAL_FINAL,       "rsm"):        FkpStatus.APSM_REVIEWED,
-
-    # Admin HO / Superadmin meminta revisi final
     (FkpStatus.RSM_APPROVAL_FINAL,       "admin_ho"):   FkpStatus.APSM_REVIEWED,
     (FkpStatus.RSM_APPROVAL_FINAL,       "superadmin"): FkpStatus.APSM_REVIEWED,
 
@@ -406,7 +377,7 @@ async def set_jenis_kemasan(item_dict: dict, db) -> str:
             detail=f"jenis_kemasan '{pilihan}' tidak tersedia untuk produk ini. Pilihan: {tersedia}.",
         )
     return nama
-    
+
 def _normalisasi_kondisi_sample(item: FkpItem) -> None:
     """
     Validasi silang kondisi_sample terhadap ada_sample_keluhan untuk jalur UPDATE
@@ -489,6 +460,8 @@ def _wajib_catatan_tolak(disetujui: bool, catatan: Optional[str]) -> None:
 
 
 async def _log(db, fkp_id, status_lama, status_baru, changed_by, catatan=None):
+    """Catat ke timeline. status_lama == status_baru dipakai untuk aksi non-transisi
+    (teruskan ke warehouse, konfirmasi finance, tahap pcs) supaya jejaknya terlihat."""
     db.add(FkpStatusLog(
         fkp_id=fkp_id, status_lama=status_lama, status_baru=status_baru,
         catatan=catatan, changed_by=changed_by,
@@ -602,7 +575,7 @@ async def hapus_dokumen(fkp_id: uuid.UUID, dokumen_id: uuid.UUID, user, kode_rol
             FkpDocument.fkp_id == fkp_id,
         )
     )
-    
+
     dokumen = r.scalar_one_or_none()
     if not dokumen:
         raise HTTPException(status_code=404, detail="Dokumen tidak ditemukan.")
@@ -686,7 +659,6 @@ async def _validasi_dan_simpan_qty_disetujui(fkp_id, item_qty_list, db, sudah_ap
     punya qty_disetujui.
     """
     if not item_qty_list:
-        # Cek apakah ada item diterima yang belum punya qty_disetujui
         r = await db.execute(select(FkpItem).where(
             FkpItem.fkp_id == fkp_id,
             FkpItem.status_item == "diterima",
@@ -782,7 +754,7 @@ async def list_fkp(
 
     eager_full=True memuat semua relasi yang dibutuhkan export Excel (items +
     product, resolution, status_logs, warehouse_surat_jalan, sample_shipments,
-    distributor + area, outlet) lewat selectinload — tanpa N+1. Dipakai
+    distributor + area, outlet) lewat selectinload. Dipakai
     export_service.export_fkp_excel().
     """
     query = select(FkpComplaint)
@@ -833,6 +805,9 @@ async def list_fkp(
 
     elif kode_role not in _ROLE_GLOBAL_ACCESS:
         return []
+
+    if kode_role in ROLE_TANPA_DRAFT:
+        query = query.where(FkpComplaint.status != FkpStatus.DRAFT)
 
     if status_filter:
         query = query.where(FkpComplaint.status == status_filter)
@@ -939,6 +914,9 @@ async def _assert_fkp_scope(fkp: "FkpComplaint", user: "User", kode_role: str, d
     tetap terpisah karena memfilter banyak baris, bukan satu FKP.
     Scope TULIS: _check_ownership() dan _check_apsm_area_scope().
     """
+    if kode_role in ROLE_TANPA_DRAFT and fkp.status == FkpStatus.DRAFT:
+        raise HTTPException(status_code=404, detail="FKP tidak ditemukan.")
+
     if kode_role in _ROLE_GLOBAL_ACCESS:
         return
 
@@ -956,7 +934,6 @@ async def _assert_fkp_scope(fkp: "FkpComplaint", user: "User", kode_role: str, d
         )
     elif kode_role == "apsm":
         from app.models.area import Area
-        # Single JOIN query — tidak ada N+1
         q = (
             select(Distributor.id)
             .join(Area, Distributor.area_id == Area.id)
@@ -991,7 +968,7 @@ async def validate_fkp_formulir_access(
     2. Scope: user hanya bisa akses FKP yang dalam jangkauannya
 
     Return FkpComplaint jika lolos, raise HTTPException jika gagal.
-    Menggunakan 1 query per lapisan — tidak ada N+1.
+
     """
 
     DOWNLOADABLE = {
@@ -1040,7 +1017,7 @@ async def list_fkp_penerbitan(
     """
     List FKP untuk halaman penerbitan dokumen.
     Hanya FKP yang sudah di-submit (bukan draft/need_revision).
-    Difilter scope per role — satu query utama, tidak ada N+1.
+    Difilter scope per role.
     """
 
     DOWNLOADABLE_STATUSES = [
@@ -1065,7 +1042,6 @@ async def list_fkp_penerbitan(
     if kode_role not in _ROLE_GLOBAL_ACCESS:
 
         if kode_role == "outlet":
-            # Ambil semua outlet_id milik user ini dalam 1 query
             r = await db.execute(
                 select(Outlet.id).where(Outlet.pic_user_id == user.id)
             )
@@ -1096,7 +1072,6 @@ async def list_fkp_penerbitan(
 
         elif kode_role == "apsm":
             from app.models.area import Area
-            # JOIN Area → Distributor dalam 1 query
             r = await db.execute(
                 select(Distributor.id)
                 .join(Area, Distributor.area_id == Area.id)
@@ -1159,16 +1134,28 @@ async def list_fkp_penerbitan(
 # untuk FILE-nya (FkpAttachment tipe hasil_pemeriksaan_qc), yang kalau tidak
 # disaring ikut terbawa apa adanya lewat _load_fkp_detail().
 ROLE_HASIL_QC_HIDDEN = ("outlet", "distributor", "sc_spv")
+# BAPKP bersifat internal; apsm ikut disembunyikan (selaras guard bapkp_service).
+ROLE_BA_PEMERIKSAAN_HIDDEN = ROLE_HASIL_QC_HIDDEN + ("apsm",)
 
 
 def _filter_internal_documents(fkp: FkpComplaint, kode_role: str) -> FkpComplaint:
-    """Buang attachment bertipe HASIL_PEMERIKSAAN_QC dari fkp.attachments
-    sebelum diserialisasi ke response, khusus untuk role eksternal."""
+    """Buang dokumen internal dari fkp sebelum diserialisasi ke response,
+    sesuai role:
+    - fkp.attachments bertipe HASIL_PEMERIKSAAN_QC dibuang untuk role di
+      ROLE_HASIL_QC_HIDDEN.
+    - fkp.documents bertipe BA_PEMERIKSAAN dibuang untuk role di
+      ROLE_BA_PEMERIKSAAN_HIDDEN."""
     if kode_role in ROLE_HASIL_QC_HIDDEN:
         set_committed_value(
             fkp, "attachments",
             [a for a in fkp.attachments
              if a.tipe_dokumen != TipeDokumen.HASIL_PEMERIKSAAN_QC],
+        )
+    if kode_role in ROLE_BA_PEMERIKSAAN_HIDDEN:
+        set_committed_value(
+            fkp, "documents",
+            [d for d in fkp.documents
+             if d.tipe_dokumen != TipeDokumen.BA_PEMERIKSAAN],
         )
     return fkp
 
@@ -1248,7 +1235,7 @@ async def create_fkp(data: FkpCreate, user: User, kode_role: str, db) -> FkpComp
         ))
         if not r2.scalar_one_or_none():
             raise HTTPException(status_code=403, detail="Distributor di luar area Anda.")
-        
+
     # Validasi & tetapkan kemasan semua item SEBELUM FKP dibuat
     items_dict, daftar = [], []
     for item_data in data.items:
@@ -1423,7 +1410,7 @@ async def delete_fkp_item(fkp_id, item_id, user, kode_role, db):
 
 # ─── TRANSISI STATUS ──────────────────────────────────────────────────────────
 
-async def submit_fkp(fkp_id, user, kode_role, db):
+async def submit_fkp(fkp_id, user, kode_role, db, ttd: Optional[TtdInput] = None):
     """
     Draft / Need Revision → Submitted, sekaligus menentukan jalur menurut
     kemasan.
@@ -1439,6 +1426,11 @@ async def submit_fkp(fkp_id, user, kode_role, db):
       - semua item zak/ball/karton → status 'submitted', jalur dikosongkan;
         jalur approval baru ditentukan admin_ho_review().
     Notifikasi dan email memakai status akhir.
+
+    Tanda tangan digital (slot pengaju): bila `ttd` diberikan dan kelompok bukan pcs,
+    ttd pengaju dibuat di transaksi yang sama. Setiap submit (termasuk ajukan ulang
+    dari need_revision) lebih dulu men-supersede SEMUA ttd aktif FKP ini, karena data
+    pengajuan bisa berubah. Jalur pcs tidak punya formulir sehingga tidak ada ttd.
     """
     fkp = await _get_or_404(fkp_id, db, for_update=True)
 
@@ -1489,6 +1481,21 @@ async def submit_fkp(fkp_id, user, kode_role, db):
     )
 
     lama = fkp.status
+
+    if lama == FkpStatus.NEED_REVISION:
+        r_res = await db.execute(
+            select(FkpResolution).where(FkpResolution.fkp_id == fkp_id)
+        )
+        resolusi_lama = r_res.scalar_one_or_none()
+        if resolusi_lama is not None:
+            await db.delete(resolusi_lama)
+        for it in items:
+            it.qty_disetujui = None
+            if it.status_item == StatusItem.DITOLAK:
+                it.status_item = StatusItem.PENDING
+                it.alasan_penolakan = None
+            db.add(it)
+
     fkp.status = FkpStatus.SUBMITTED
     if lama == FkpStatus.DRAFT:
         fkp.tanggal_pengajuan = datetime.now(timezone.utc)
@@ -1506,16 +1513,26 @@ async def submit_fkp(fkp_id, user, kode_role, db):
     else:
         fkp.jalur = None   # reset bila disubmit ulang dari need_revision; diisi di admin_ho_review()
 
+    # Ttd lama batal (data pengajuan bisa berubah); ttd pengaju baru hanya non-pcs.
+    await ttd_svc.supersede_signatures(db, fkp.id)
+    if kelompok != KELOMPOK_PCS:
+        await ttd_svc.tanda_tangani_slot(db, fkp, SlotTtd.PENGAJU, user, ttd, kode_role=kode_role)
+
     status_akhir = fkp.status
     await kirim_notifikasi_transisi(db, fkp, lama, status_akhir, user)
-    
+
     await db.commit()
     await trigger_email_after_transition(db, fkp, lama, status_akhir, user)
     return await _load_fkp_detail(fkp.id, db)
 
 
-async def apsm_review(fkp_id, data: ApsmReviewRequest, user, kode_role, db):
-    """Submitted → Apsm Reviewed."""
+async def apsm_review(fkp_id, data: ApsmReviewRequest, user, kode_role, db, ttd: Optional[TtdInput] = None):
+    """
+    Submitted → Apsm Reviewed.
+
+    Ttd slot APSM dibuat bila `ttd` diberikan. Pengecualian: APSM yang juga pengaju FKP
+    ini (sudah menandatangani di slot pengaju) TIDAK menandatangani lagi (satu slot saja).
+    """
     fkp = await _get_or_404(fkp_id, db, for_update=True)
     await _validate_transition(fkp, FkpStatus.APSM_REVIEWED, kode_role, db, expected_status=FkpStatus.SUBMITTED)
     await _check_apsm_area_scope(fkp, user, kode_role, db)
@@ -1545,6 +1562,7 @@ async def apsm_review(fkp_id, data: ApsmReviewRequest, user, kode_role, db):
     fkp.updated_at = datetime.now(timezone.utc)
     db.add(fkp)
     await _log(db, fkp.id, lama, FkpStatus.APSM_REVIEWED, user.id, data.catatan_apsm)
+    await ttd_svc.tanda_tangani_slot(db, fkp, SlotTtd.APSM, user, ttd, kode_role=kode_role)
     await kirim_notifikasi_transisi(db, fkp, lama, FkpStatus.APSM_REVIEWED, user)
     await db.commit()
     return await _load_fkp_detail(fkp.id, db)
@@ -1560,7 +1578,7 @@ async def _hitung_qty_tidak_dihitung(fkp_id, db) -> int:
     )
     return int(r.scalar() or 0)
 
-async def admin_ho_review(fkp_id, data: AdminHoReviewRequest, user, kode_role, db):
+async def admin_ho_review(fkp_id, data: AdminHoReviewRequest, user, kode_role, db, ttd: Optional[TtdInput] = None):
     """
     Apsm Reviewed → Rsm Approval Final (jalur approval RSM) atau
     Rsm Approval Investigasi (jalur approval Direktur).
@@ -1569,13 +1587,16 @@ async def admin_ho_review(fkp_id, data: AdminHoReviewRequest, user, kode_role, d
     (FKP pcs sudah ditangani APSM sejak submit_fkp()). Ditentukan dari total
     qty klaim saat pengajuan (_hitung_total_qty_jalur()):
       - total ≤ BATAS_QTY_DIREKTUR → RSM_APPROVAL_FINAL, jalur = approval_rsm:
-        Admin HO membuat resolusi, RSM approval terakhir, Direktur tidak
-        dilibatkan; QC investigasi PARALEL.
+        Admin HO WAJIB sudah membuat resolusi (400 bila belum atau bila semua
+        item ditolak), konsistensi rekomendasi dicek ulang, dan QC dinotifikasi
+        untuk investigasi PARALEL. RSM approval terakhir, tanpa Direktur.
       - total > BATAS_QTY_DIREKTUR → RSM_APPROVAL_INVESTIGASI, jalur =
         approval_direktur: investigasi QC → resolusi → RSM → Direktur (wajib)
         → accepted.
     Jalur disimpan di FkpComplaint.jalur. qty_disetujui dan tipe_resolusi
     tidak ikut menentukan jalur. Qty pcs hanya dicatat di log (tidak dihitung).
+
+    Ttd slot Admin dibuat bila `ttd` diberikan, SETELAH jalur ditetapkan di atas.
 
     Admin HO tidak mengisi rekomendasi per item — murni meneruskan; hanya
     catatan_admin yang dicatat (juga dipakai PDF FKP, section "Rekomendasi
@@ -1595,14 +1616,40 @@ async def admin_ho_review(fkp_id, data: AdminHoReviewRequest, user, kode_role, d
 
     await _validate_transition(fkp, target_status, kode_role, db)
 
+    jalur_rsm = target_status == FkpStatus.RSM_APPROVAL_FINAL
+    if jalur_rsm:
+        r_res = await db.execute(
+            select(FkpResolution).where(FkpResolution.fkp_id == fkp_id)
+        )
+        resolusi = r_res.scalar_one_or_none()
+        if resolusi is None:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Buat resolusi terlebih dahulu sebelum meneruskan FKP ke RSM "
+                    f"(total klaim {total_qty} ≤ {BATAS_QTY_DIREKTUR}, jalur approval RSM)."
+                ),
+            )
+        # APSM bisa merevisi rekomendasi setelah resolusi dibuat, jadi cek ulang di sini.
+        await _validasi_konsistensi_rekomendasi(fkp_id, resolusi.tipe_resolusi, db)
+
+        r_item = await db.execute(
+            select(FkpItem.id).where(
+                FkpItem.fkp_id == fkp_id,
+                FkpItem.status_item != StatusItem.DITOLAK,
+            ).limit(1)
+        )
+        if r_item.first() is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Semua item ditolak (qty disetujui = 0). Tolak FKP, jangan diteruskan ke RSM.",
+            )
+
     lama = fkp.status
     fkp.status = target_status
     fkp.catatan_admin = data.catatan_admin
     # Simpan jalur yang benar-benar dijalani FKP ini (filter/dashboard/guard QC paralel).
-    fkp.jalur = (
-        JalurFkp.APPROVAL_RSM if total_qty <= BATAS_QTY_DIREKTUR
-        else JalurFkp.APPROVAL_DIREKTUR
-    )
+    fkp.jalur = JalurFkp.APPROVAL_RSM if jalur_rsm else JalurFkp.APPROVAL_DIREKTUR
     fkp.handled_by = user.id
     fkp.updated_at = datetime.now(timezone.utc)
     db.add(fkp)
@@ -1612,26 +1659,39 @@ async def admin_ho_review(fkp_id, data: AdminHoReviewRequest, user, kode_role, d
         f"{qty_lain} pcs tidak dihitung)"
     ).strip()
     await _log(db, fkp.id, lama, target_status, user.id, catatan_log)
-    
+    await ttd_svc.tanda_tangani_slot(db, fkp, SlotTtd.ADMIN, user, ttd, kode_role=kode_role)
+
     await kirim_notifikasi_transisi(db, fkp, lama, target_status, user)
+    if jalur_rsm:
+        from app.services.notification_service import notify_roles, TipeNotifikasi
+        await notify_roles(
+            db, fkp.id, ["qc"],
+            "FKP Jalur Approval RSM — Investigasi Paralel",
+            f"FKP {fkp.nomor_fkp} sudah punya resolusi dari Admin HO dan menunggu "
+            f"approval RSM. Silakan isi catatan investigasi paralel — tidak menahan "
+            f"proses approval.",
+            TipeNotifikasi.NEED_ACTION,
+        )
+
     await db.commit()
     return await _load_fkp_detail(fkp.id, db)
 
 
-async def rsm_approve_final(fkp_id, data: RsmApproveRequest, user, kode_role, db):
+async def rsm_approve_final(fkp_id, data: RsmApproveRequest, user, kode_role, db, ttd: Optional[TtdInput] = None):
     """
     RSM approval AKHIR jalur approval RSM (total qty klaim ≤
     BATAS_QTY_DIREKTUR). FKP wajib berstatus RSM_APPROVAL_FINAL
     (di-set admin_ho_review()). Direktur TIDAK pernah dilibatkan.
 
-    Resolusi WAJIB sudah dibuat Admin HO (buat_resolusi() Fase 1, termasuk
-    item_qty_disetujui bila tukar_barang) selagi status masih
-    RSM_APPROVAL_FINAL — approve ditolak (400) bila resolusi belum ada.
+    Resolusi WAJIB sudah dibuat Admin HO saat status 'apsm_reviewed', sebelum
+    FKP diteruskan. Pengecekan di sini hanya pengaman (400 bila belum ada).
     Penolakan (disetujui=False) wajib disertai catatan.
 
     Approve: mengisi approved_by_rsm_final (TTD ke-4 di PDF = RSM; saling
     eksklusif dengan approved_by_direktur) dan menandai item 'pending'
     menjadi 'diterima' (_tandai_item_diterima_setelah_approval_final()).
+
+    Ttd slot RSM dibuat HANYA saat disetujui (bukan saat menolak) bila `ttd` diberikan.
 
     Permission "fkp.rsm_approve_final" diberikan lewat permission_code di
     _validate_transition(), karena status tujuan ACCEPTED/REJECTED dipakai
@@ -1652,8 +1712,8 @@ async def rsm_approve_final(fkp_id, data: RsmApproveRequest, user, kode_role, db
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    "Resolusi belum dibuat oleh Admin HO. Buat resolusi "
-                    "terlebih dahulu sebelum RSM menyetujui FKP ini."
+                    "Resolusi belum dibuat. Admin HO wajib membuat resolusi "
+                    "sebelum meneruskan FKP ke RSM."
                 ),
             )
 
@@ -1668,6 +1728,8 @@ async def rsm_approve_final(fkp_id, data: RsmApproveRequest, user, kode_role, db
     fkp.updated_at = datetime.now(timezone.utc)
     db.add(fkp)
     await _log(db, fkp.id, lama, new_status, user.id, data.catatan)
+    if data.disetujui:
+        await ttd_svc.tanda_tangani_slot(db, fkp, SlotTtd.RSM, user, ttd, kode_role=kode_role)
     await kirim_notifikasi_transisi(db, fkp, lama, new_status, user)
     await db.commit()
     return await _load_fkp_detail(fkp.id, db)
@@ -1704,6 +1766,7 @@ async def qc_investigasi(fkp_id, data: InvestigasiQcRequest, user, kode_role, db
     # import: sample_service.py sendiri meng-import beberapa helper dari
     # fkp_service.py (_get_or_404, _check_ownership, get_fkp_detail).
     from app.services.sample_service import all_samples_examined_or_cancelled
+    from app.services.investigasi_qc_service import nama_item_tanpa_hasil_uji  # lokal: hindari circular
     if not await all_samples_examined_or_cancelled(fkp_id, db):
         raise HTTPException(
             status_code=400,
@@ -1713,11 +1776,15 @@ async def qc_investigasi(fkp_id, data: InvestigasiQcRequest, user, kode_role, db
                 "ini sebelum menyelesaikan investigasi."
             ),
         )
+    # Gate hasil uji dicek SETELAH semua sample selesai. examine_sample membuat baris
+    # hasil uji kosong, jadi yang diperiksa adalah ISINYA, bukan keberadaannya.
+    belum = await nama_item_tanpa_hasil_uji(fkp_id, db)
+    if belum:
+        raise HTTPException(
+            status_code=400,
+            detail="Hasil uji belum diisi untuk: " + ", ".join(belum) + ". Isi di Lab Pemeriksaan QC.",
+        )
 
-    # QC tidak mengubah status_item di sini — hanya mengisi
-    # persentase_disetujui_qc sebagai rekomendasi. status_item baru berubah
-    # jadi 'diterima' otomatis saat approval final disetujui, lihat
-    # _tandai_item_diterima_setelah_approval_final().
     if data.item_results:
         for result in data.item_results:
             r = await db.execute(select(FkpItem).where(
@@ -1763,8 +1830,7 @@ async def qc_catatan_investigasi_paralel(fkp_id, data: InvestigasiQcRequest, use
       - Memakai skema InvestigasiQcRequest yang sama dengan qc_investigasi().
       - catatan_qc / persentase_disetujui_qc yang terisi dipakai
         _sudah_diinvestigasi_qc() sebagai syarat close_fkp().
-      - QC diberi tahu begitu resolusi pertama dibuat (notifikasi di
-        buat_resolusi()).
+      - QC diberi tahu saat admin_ho_review() meneruskan FKP ke RSM.
 
     Guard jalur: total qty dihitung ulang lewat _hitung_total_qty_jalur();
     > BATAS_QTY_DIREKTUR → 400 (pakai qc_investigasi(), yang menahan status).
@@ -1809,16 +1875,10 @@ async def qc_catatan_investigasi_paralel(fkp_id, data: InvestigasiQcRequest, use
                 item.updated_at = datetime.now(timezone.utc)
                 db.add(item)
 
-    # TIDAK ada perubahan fkp.status maupun status_item — murni catatan.
     fkp.catatan_qc = data.catatan_qc
     fkp.updated_at = datetime.now(timezone.utc)
     db.add(fkp)
 
-    # Tidak pakai _log() (FkpStatusLog) di sini karena tidak ada transisi
-    # status — bikin timeline FE bingung kalau status_lama == status_baru.
-    # Notifikasi tetap dikirim supaya Admin HO/RSM tahu ada insight baru,
-    # tapi bukan lewat kirim_notifikasi_transisi() (itu berbasis pasangan
-    # status_lama/status_baru).
     await kirim_notifikasi_qc_paralel(db, fkp, user)
 
     await db.commit()
@@ -1839,7 +1899,7 @@ async def admin_ho_request_resolusi_approval(fkp_id, catatan, user, kode_role, d
     return await _load_fkp_detail(fkp.id, db)
 
 
-async def rsm_approve_resolusi(fkp_id, data: RsmApproveRequest, user, kode_role, db):
+async def rsm_approve_resolusi(fkp_id, data: RsmApproveRequest, user, kode_role, db, ttd: Optional[TtdInput] = None):
     """
     JALUR APPROVAL DIREKTUR (total qty klaim saat pengajuan > BATAS_QTY_DIREKTUR,
     ditentukan di admin_ho_review()): RSM approve/tolak resolusi.
@@ -1855,7 +1915,10 @@ async def rsm_approve_resolusi(fkp_id, data: RsmApproveRequest, user, kode_role,
     _tandai_item_diterima_setelah_approval_final() — keduanya urusan
     direktur_approve().
 
-    Permission yang dicek: "fkp.rsm_approve_resolusi"; 
+    Ttd slot RSM di jalur Direktur diletakkan DI SINI (bukan di rsm_approve_investigasi,
+    karena RSM approve dua kali di jalur ini), hanya saat disetujui, bila `ttd` diberikan.
+
+    Permission yang dicek: "fkp.rsm_approve_resolusi";
     FKP wajib berstatus RSM_APPROVAL_RESOLUSI.
     """
     fkp = await _get_or_404(fkp_id, db, for_update=True)
@@ -1881,12 +1944,14 @@ async def rsm_approve_resolusi(fkp_id, data: RsmApproveRequest, user, kode_role,
     fkp.updated_at = datetime.now(timezone.utc)
     db.add(fkp)
     await _log(db, fkp.id, lama, new_status, user.id, data.catatan)
+    if data.disetujui:
+        await ttd_svc.tanda_tangani_slot(db, fkp, SlotTtd.RSM, user, ttd, kode_role=kode_role)
     await kirim_notifikasi_transisi(db, fkp, lama, new_status, user)
     await db.commit()
     return await _load_fkp_detail(fkp.id, db)
 
 
-async def direktur_approve(fkp_id, data: DirekturApproveRequest, user, kode_role, db):
+async def direktur_approve(fkp_id, data: DirekturApproveRequest, user, kode_role, db, ttd: Optional[TtdInput] = None):
     """
     JALUR APPROVAL DIREKTUR: Direktur Approval → Accepted / Rejected.
 
@@ -1899,6 +1964,7 @@ async def direktur_approve(fkp_id, data: DirekturApproveRequest, user, kode_role
         approved_by_rsm_final (jalur approval RSM).
       - men-trigger status_item semua item FKP jadi 'diterima' (lihat
         _tandai_item_diterima_setelah_approval_final()).
+    Ttd slot Direktur dibuat HANYA saat disetujui, bila `ttd` diberikan.
     """
     fkp = await _get_or_404(fkp_id, db, for_update=True)
     new_status = FkpStatus.ACCEPTED if data.disetujui else FkpStatus.REJECTED
@@ -1917,24 +1983,11 @@ async def direktur_approve(fkp_id, data: DirekturApproveRequest, user, kode_role
     fkp.updated_at = datetime.now(timezone.utc)
     db.add(fkp)
     await _log(db, fkp.id, lama, new_status, user.id, data.catatan)
+    if data.disetujui:
+        await ttd_svc.tanda_tangani_slot(db, fkp, SlotTtd.DIREKTUR, user, ttd, kode_role=kode_role)
     await kirim_notifikasi_transisi(db, fkp, lama, new_status, user)
     await db.commit()
     return await _load_fkp_detail(fkp.id, db)
-
-
-async def update_pengiriman(fkp_id, data, user, kode_role, db):
-    """
-    DEPRECATED — gunakan endpoint POST /resolusi dengan status 'accepted'.
-    Stub ini meneruskan ke buat_resolusi agar backward compatible.
-    """
-    from app.schemas.fkp import ResolusiCreate
-    payload = ResolusiCreate(
-        resi_pengiriman=data.resi_pengiriman,
-        ekspedisi=data.ekspedisi,
-        nomor_surat_jalan=data.nomor_surat_jalan,
-        keterangan=data.catatan,
-    )
-    return await buat_resolusi(fkp_id, payload, user, kode_role, db)
 
 
 async def request_revision(fkp_id, data: RevisionRequest, user, kode_role, db):
@@ -1962,8 +2015,11 @@ async def request_revision(fkp_id, data: RevisionRequest, user, kode_role, db):
     fkp.updated_at = datetime.now(timezone.utc)
     db.add(fkp)
     await _log(db, fkp.id, lama, target_status, user.id, data.catatan)
+    # Mundur: ttd slot yang akan dijalankan ulang dari status tujuan jadi 'superseded'
+    # (need_revision = semua slot, karena data pengajuan akan berubah).
+    await ttd_svc.supersede_signatures(db, fkp.id, ttd_svc.slot_untuk_diulang(target_status))
     await kirim_notifikasi_transisi(db, fkp, lama, target_status, user)
-   
+
     await db.commit()
     await trigger_email_after_transition(db, fkp, lama, target_status, user, data.catatan)
     return await _load_fkp_detail(fkp.id, db)
@@ -1984,7 +2040,7 @@ async def reject_fkp(fkp_id, data: RejectRequest, user, kode_role, db):
         raise HTTPException(status_code=400, detail="Alasan penolakan wajib diisi.")
     fkp = await _get_or_404(fkp_id, db, for_update=True)
 
-    await _check_apsm_area_scope(fkp, user, kode_role, db) 
+    await _check_apsm_area_scope(fkp, user, kode_role, db)
     is_pcs = fkp.status == FkpStatus.PCS_DITANGANI_APSM
     # Jalur pcs: hanya APSM (fkp.pcs.handle) yang boleh menolak, bukan fkp.reject, supaya
     # RSM/Admin HO tidak bisa menolak FKP yang bukan wewenangnya.
@@ -2008,7 +2064,7 @@ async def reject_fkp(fkp_id, data: RejectRequest, user, kode_role, db):
     db.add(fkp)
     await _log(db, fkp.id, lama, FkpStatus.REJECTED, user.id, data.catatan)
     await kirim_notifikasi_transisi(db, fkp, lama, FkpStatus.REJECTED, user, data.catatan)
-   
+
     await db.commit()
     await trigger_email_after_transition(db, fkp, lama, FkpStatus.REJECTED, user, data.catatan)
     return await _load_fkp_detail(fkp.id, db)
@@ -2058,8 +2114,6 @@ async def apsm_update_tahap_pcs(fkp_id, data: PcsTahapRequest, user, kode_role, 
     fkp.updated_at = now
     db.add(fkp)
 
-    # status_lama == status_baru bila belum close: pola yang sama dengan
-    # teruskan_ke_warehouse() / proses_finance(), supaya jejak muncul di timeline.
     await _log(db, fkp.id, lama, fkp.status, user.id,
                data.catatan or f"Tahap penanganan pcs: {LABEL_TAHAP_PCS[data.tahap]}")
     await kirim_notifikasi_pcs_tahap(db, fkp, data.tahap, user)
@@ -2075,22 +2129,6 @@ async def apsm_update_tahap_pcs(fkp_id, data: PcsTahapRequest, user, kode_role, 
         except Exception:
             logger.exception("Email penutupan FKP pcs gagal dikirim (fkp_id=%s)", fkp_id)
     return fkp_loaded
-
-
-async def input_surat_jalan(fkp_id, nomor_surat_jalan, user, kode_role, db):
-    """
-    Admin HO input/update nomor surat jalan kapan pun.
-    Dijaga permission fkp.surat_jalan.input. Endpoint pemanggil fungsi ini
-    harus meneruskan kode_role.
-    """
-    await require_permission(kode_role, "fkp.surat_jalan.input", db)
-
-    fkp = await _get_or_404(fkp_id, db)
-    fkp.nomor_surat_jalan = nomor_surat_jalan
-    fkp.updated_at = datetime.now(timezone.utc)
-    db.add(fkp)
-    await db.commit()
-    return await _load_fkp_detail(fkp_id, db)
 
 
 async def _sudah_diinvestigasi_qc(fkp_id, db) -> bool:
@@ -2139,14 +2177,12 @@ async def close_fkp(fkp_id, catatan, user, kode_role, db):
          approval Direktur otomatis terpenuhi (wajib lewat 'investigated'); jalur
          approval RSM harus punya catatan_qc atau persentase_disetujui_qc dari
          QC paralel.
-      3. Resolusi sudah ada.
-      4. potong_tagihan: pembayaran cashback sudah dikonfirmasi Finance
+      3. Hasil uji seluruh item sudah terisi (nama_item_tanpa_hasil_uji()).
+      4. Resolusi sudah ada.
+      5. potong_tagihan: pembayaran cashback sudah dikonfirmasi Finance
          (proses_finance()).
-      5. tukar_barang: surat jalan sudah berstatus 'delivered'.
-      6. metode_penanganan_fisik = dimusnahkan: BA yang SUDAH DITANDATANGANI
-         (FkpAttachment, bukan draft PDF di FkpDocument) bertipe
-         BERITA_ACARA_PEMUSNAHAN_TUKAR_BARANG (tukar_barang) atau
-         BERITA_ACARA_PEMUSNAHAN (selain itu) sudah diupload.
+      6. tukar_barang: surat jalan sudah berstatus 'delivered'.
+      7. metode_penanganan_fisik = dimusnahkan: BA yang SUDAH DITANDATANGANI sudah diupload.
     """
     fkp = await _get_or_404(fkp_id, db, for_update=True)
 
@@ -2166,6 +2202,21 @@ async def close_fkp(fkp_id, catatan, user, kode_role, db):
                 "FKP tidak bisa ditutup — investigasi QC belum pernah dicatat. "
                 "QC harus mengisi hasil investigasi (POST .../qc-catatan-paralel) "
                 "terlebih dahulu."
+            ),
+        )
+
+    # Hasil uji seluruh item wajib terisi sebelum FKP ditutup. Di jalur approval
+    # RSM, QC bekerja paralel dengan approval, jadi gate-nya di sini (bukan di
+    # qc_catatan_investigasi_paralel). Di jalur approval Direktur syarat ini
+    # sudah dipenuhi lewat qc_investigasi(); pengecekan ulang tidak berbahaya.
+    from app.services.investigasi_qc_service import nama_item_tanpa_hasil_uji  # lokal: hindari circular
+    belum = await nama_item_tanpa_hasil_uji(fkp_id, db)
+    if belum:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "FKP tidak bisa ditutup — hasil uji belum diisi untuk: "
+                + ", ".join(belum) + ". Isi di Lab Pemeriksaan QC."
             ),
         )
 
@@ -2237,9 +2288,11 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
     klaim saat pengajuan (_hitung_total_qty_jalur()). FKP jalur pcs tidak
     punya resolusi.
 
-    FASE 1 — status 'investigated' & 'rsm_approval_resolusi' (jalur approval
-    Direktur) atau 'rsm_approval_final' (jalur approval RSM), yaitu SEBELUM
-    approval final:
+    FASE 1 — SEBELUM approval final:
+      - jalur approval RSM: status 'apsm_reviewed' (terkunci saat
+        'rsm_approval_final')
+      - jalur approval Direktur: status 'investigated' &
+        'rsm_approval_resolusi'
       Wajib saat membuat: tipe_resolusi + metode_penanganan_fisik
       Boleh: lokasi_pemusnahan (wajib bila dimusnahkan), tanggal_pemusnahan,
              detail_penanganan, persentase_kompensasi_disetujui (wajib untuk
@@ -2249,9 +2302,8 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
              ItemQtyDisetujui); > 0 → qty tersimpan, item 'pending' sampai
              approval terakhir. Lihat _validasi_dan_simpan_qty_disetujui().
       TIDAK boleh: field eksekusi (nomor_do, rekening, dll)
-      Jalur approval RSM: rsm_approve_final() menolak approve bila resolusi
-      belum dibuat di fase ini, dan resolusi PERTAMA di status
-      'rsm_approval_final' memicu notifikasi ke QC (investigasi paralel).
+      FKP lama yang sudah di 'rsm_approval_final' tanpa resolusi masih boleh
+      membuat resolusi pertama (QC dinotifikasi dari sini).
 
     FASE 2 — status 'accepted' DENGAN resolusi:
       Wajib: detail eksekusi sesuai tipe (potong_tagihan: nama_bank,
@@ -2267,10 +2319,28 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
 
     fkp = await _get_or_404(fkp_id, db, for_update=True)
 
-    # Ambil resolusi yang sudah ada
     r = await db.execute(select(FkpResolution).where(FkpResolution.fkp_id == fkp_id))
     resolusi_existing = r.scalar_one_or_none()
     is_edit = resolusi_existing is not None
+
+    if fkp.status == FkpStatus.APSM_REVIEWED:
+        if await _hitung_total_qty_jalur(fkp_id, db) > BATAS_QTY_DIREKTUR:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "FKP ini masuk jalur approval Direktur. Resolusi dibuat setelah "
+                    "investigasi QC selesai (status 'investigated')."
+                ),
+            )
+
+    if fkp.status == FkpStatus.RSM_APPROVAL_FINAL and is_edit:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Resolusi terkunci selama menunggu approval RSM. "
+                "Minta RSM mengembalikan FKP ke APSM bila resolusi perlu diubah."
+            ),
+        )
 
     # ── Tentukan field yang boleh disimpan berdasarkan status ─────────────
     FASE_1_FIELDS = {
@@ -2285,13 +2355,12 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
     FASE_2_POTONG_TAGIHAN = {"nama_bank", "nomor_rekening", "atas_nama",
                              "nomor_nota_retur", "keterangan"} | FASE_2_PEMUSNAHAN
 
-    # Status di mana Fase 1 (buat/edit tipe_resolusi + qty_disetujui) valid:
-    # jalur approval Direktur (INVESTIGATED, RSM_APPROVAL_RESOLUSI) dan jalur approval RSM
-    # (RSM_APPROVAL_FINAL).
+    # Status tempat Fase 1 (buat/edit resolusi) valid.
     STATUS_FASE_1 = [
-        FkpStatus.INVESTIGATED,
-        FkpStatus.RSM_APPROVAL_RESOLUSI,
-        FkpStatus.RSM_APPROVAL_FINAL,
+        FkpStatus.APSM_REVIEWED,          # jalur RSM saja (dijaga guard di atas)
+        FkpStatus.INVESTIGATED,           # jalur Direktur
+        FkpStatus.RSM_APPROVAL_RESOLUSI,  # jalur Direktur
+        FkpStatus.RSM_APPROVAL_FINAL,     # hanya FKP lama tanpa resolusi
     ]
 
     # ── Tentukan field_diizinkan berdasarkan status ───────────────────────
@@ -2320,10 +2389,10 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
             status_code=400,
             detail=(
                 f"Resolusi tidak bisa diubah pada status '{fkp.status}'. "
-                f"Gunakan status 'investigated', 'rsm_approval_resolusi', atau "
-                f"'rsm_approval_final' (jalur approval RSM) untuk membuat resolusi, "
-                f"atau 'accepted' untuk mengisi detail eksekusi."
-            )
+                "Buat/ubah resolusi di status 'apsm_reviewed' (jalur approval RSM) "
+                "atau 'investigated' / 'rsm_approval_resolusi' (jalur approval Direktur); "
+                "isi detail eksekusi di status 'accepted'."
+            ),
         )
 
     # ── Filter: buang field di luar yang diizinkan ────────────────────────
@@ -2339,21 +2408,17 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
 
     # ── Validasi Fase 1 ───────────────────────────────────────────────────
     if fkp.status in STATUS_FASE_1:
-
-        # Wajib tipe + metode saat buat baru
         if not is_edit:
             if "tipe_resolusi" not in data_tersaring:
                 raise HTTPException(status_code=400, detail="tipe_resolusi wajib diisi.")
             if "metode_penanganan_fisik" not in data_tersaring:
                 raise HTTPException(status_code=400, detail="metode_penanganan_fisik wajib diisi.")
 
-        # Tentukan nilai efektif (baru override existing)
         tipe_efektif = data_tersaring.get("tipe_resolusi") or \
                        getattr(resolusi_existing, "tipe_resolusi", None)
         metode_efektif = data_tersaring.get("metode_penanganan_fisik") or \
                          getattr(resolusi_existing, "metode_penanganan_fisik", None)
 
-        # Wajib persentase untuk potong_tagihan
         if tipe_efektif == TipeResolusi.POTONG_TAGIHAN:
             persen_baru = data_tersaring.get("persentase_kompensasi_disetujui")
             persen_existing = getattr(resolusi_existing, "persentase_kompensasi_disetujui", None)
@@ -2363,7 +2428,6 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
                     detail="persentase_kompensasi_disetujui wajib diisi untuk resolusi potong_tagihan."
                 )
 
-        # Wajib lokasi jika dimusnahkan
         if metode_efektif == MetodePenangananFisik.DIMUSNAHKAN:
             lokasi_baru = data_tersaring.get("lokasi_pemusnahan")
             lokasi_existing = getattr(resolusi_existing, "lokasi_pemusnahan", None)
@@ -2373,11 +2437,9 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
                     detail="lokasi_pemusnahan wajib diisi jika metode_penanganan_fisik = 'dimusnahkan'."
                 )
 
-        # Validasi konsistensi rekomendasi item
         await _validasi_konsistensi_rekomendasi(fkp_id, tipe_efektif, db)
 
-        # qty_disetujui diisi DI SINI (Fase 1), sebelum approval final.
-        # Hanya relevan untuk tukar_barang (potong_tagihan tidak punya qty per item).
+        # potong_tagihan tidak punya qty per item.
         if tipe_efektif == TipeResolusi.TUKAR_BARANG and data.item_qty_disetujui:
             await _validasi_dan_simpan_qty_disetujui(
                 fkp_id, data.item_qty_disetujui, db,
@@ -2402,7 +2464,6 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
                 )
 
         if tipe == TipeResolusi.TUKAR_BARANG:
-            # Gate kunci setelah diteruskan ke Warehouse
             if resolusi_existing.diteruskan_ke_warehouse and data.item_qty_disetujui:
                 raise HTTPException(
                     status_code=400,
@@ -2418,12 +2479,12 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
 
     # ── Simpan resolusi ke DB ─────────────────────────────────────────────
     FIELDS_FKP_COMPLAINT = {"nomor_surat_jalan"}
- 
+
     data_untuk_resolusi = {
         k: v for k, v in data_tersaring.items()
         if k not in FIELDS_FKP_COMPLAINT
     }
- 
+
     if is_edit:
         for k, v in data_untuk_resolusi.items():
             setattr(resolusi_existing, k, v)
@@ -2434,17 +2495,14 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
             dibuat_oleh=user.id,
             **data_untuk_resolusi,
         ))
- 
+
     if "nomor_surat_jalan" in data_tersaring:
         fkp.nomor_surat_jalan = data_tersaring["nomor_surat_jalan"]
 
     fkp.updated_at = datetime.now(timezone.utc)
     db.add(fkp)
 
-    # Jalur approval RSM: resolusi hanya dibuat SEKALI, sebelum RSM approve —
-    # inilah pemicu notifikasi ke QC untuk investigasi paralel. Tidak lewat
-    # kirim_notifikasi_transisi(): qc_catatan_investigasi_paralel() tidak mengubah
-    # status, dan buat_resolusi() sendiri juga tidak mengubah status.
+    # Hanya untuk FKP lama tanpa resolusi; alur normal menotifikasi QC di admin_ho_review().
     if fkp.status == FkpStatus.RSM_APPROVAL_FINAL and not is_edit:
         from app.services.notification_service import notify_roles, TipeNotifikasi
         await notify_roles(
@@ -2492,10 +2550,7 @@ async def teruskan_ke_warehouse(fkp_id, data: "TeruskanWarehouseRequest", user, 
     if resolusi.diteruskan_ke_warehouse:
         raise HTTPException(status_code=400, detail="FKP ini sudah diteruskan ke Warehouse sebelumnya.")
 
-    # Reuse validasi yang sama dengan buat_resolusi() — pastikan SEMUA item
-    # 'diterima' sudah punya qty_disetujui. Dipanggil dengan None supaya
-    # masuk cabang validasi-saja (tidak menyimpan apa pun). Ini satu-satunya
-    # titik yang MEWAJIBKAN qty_disetujui terisi (di Fase 1 masih opsional).
+    # Mode validasi-saja: titik yang mewajibkan qty_disetujui terisi (di Fase 1 opsional).
     await _validasi_dan_simpan_qty_disetujui(fkp_id, None, db)
 
     r_items = await db.execute(select(FkpItem).where(FkpItem.fkp_id == fkp_id))
@@ -2515,9 +2570,6 @@ async def teruskan_ke_warehouse(fkp_id, data: "TeruskanWarehouseRequest", user, 
     resolusi.diteruskan_oleh = user.id
     db.add(resolusi)
 
-    # Bukan transisi status (status_lama == status_baru), tapi tetap
-    # dicatat di timeline supaya jejak "siapa & kapan meneruskan" terlihat
-    # di Riwayat Status FE.
     await _log(db, fkp.id, fkp.status, fkp.status, user.id,
                data.catatan or "Diteruskan ke Warehouse untuk pembuatan Surat Jalan.")
 
@@ -2536,12 +2588,7 @@ async def proses_finance(fkp_id, catatan_finance, user, kode_role, db):
     """
     Finance konfirmasi pembayaran cashback potong_tagihan SUDAH ditransfer.
 
-    Parameter `nilai_nota_penjualan` TIDAK diterima di sini. nilai_nota_penjualan
-    & nilai_cashback HANYA dihitung sekali, di terbitkan_invoice() saat
-    invoice pertama kali diterbitkan. proses_finance() murni konfirmasi
-    pembayaran sudah ditransfer (langkah terpisah dari penerbitan invoice).
-    Signature ini harus tetap cocok dengan pemanggilnya di
-    api/endpoints/fkp.py (endpoint /finance/proses).
+    Hanya konfirmasi transfer; nilai cashback dihitung di terbitkan_invoice().
     """
     await require_permission(kode_role, "fkp.finance.process", db)
 
@@ -2595,8 +2642,6 @@ async def proses_finance(fkp_id, catatan_finance, user, kode_role, db):
     db.add(resolusi)
     fkp.updated_at = datetime.now(timezone.utc)
     db.add(fkp)
-    # Bukan transisi status, tapi dicatat di timeline supaya jejak
-    # "siapa & kapan Finance mengonfirmasi" terlihat (sama seperti teruskan_ke_warehouse).
     await _log(db, fkp.id, fkp.status, fkp.status, user.id,
                catatan_finance or "Pembayaran cashback dikonfirmasi Finance.")
     await db.commit()
@@ -2644,7 +2689,7 @@ async def terbitkan_invoice(fkp_id, nomor_invoice, nilai_nota_penjualan, catatan
             status_code=400,
             detail="persentase_kompensasi_disetujui belum diisi pada resolusi.",
         )
-    
+
     kurang = [f for f in ("nama_bank", "nomor_rekening", "atas_nama")
               if not getattr(resolusi, f, None)]
     if kurang:
@@ -2679,7 +2724,7 @@ async def terbitkan_invoice(fkp_id, nomor_invoice, nilai_nota_penjualan, catatan
         Decimal(str(nilai_nota_penjualan)) *
         resolusi.persentase_kompensasi_disetujui / 100
     ).quantize(Decimal("0.01"))
-    
+
     db.add(resolusi)
     await db.flush()
 

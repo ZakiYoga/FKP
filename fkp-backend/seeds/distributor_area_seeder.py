@@ -1,42 +1,52 @@
 """
 Seeder data Area, Distributor & Outlet — FKP SaktiFood.
+
 Mengisi 7 Area (wilayah operasional), user PIC Area (role APSM), seluruh
 Distributor di tiap area, dan 2 Outlet dummy per area (untuk testing relasi
-Distributor ↔ Outlet).
+Distributor <-> Outlet).
+
+FORMAT KODE (mengikuti app/services/kode_generator.py — sumber kebenaran):
+    Area         : A01 .. A07                  (regex ^A\\d{2}$)
+    Distributor  : DIST-{kode_area}{nomor:03d} (mis. DIST-A01001, DIST-A07012)
+    Outlet       : OTL-{kode_distributor tanpa 'DIST-'}-{nomor:03d}
+                   (mis. OTL-A01001-0001; lebar nomor = OUTLET_SEQ_WIDTH) — dibuat lewat generate_kode_outlet(),
+                   BUKAN diketik manual di data seeder.
+Format lama (AREA-01, DIST-A1-001, ...) TIDAK boleh muncul lagi. Jika database
+masih memuat kode berformat lama, seeder berhenti dengan error yang jelas
+(audit_database) dan TIDAK menulis apa pun.
+
+PRINSIP:
+- Idempotent: semua entitas di-lookup dulu (get-or-create). Yang sudah ada
+  TIDAK pernah di-update / ditimpa (alamat, NPWP, telepon, pemilik, koordinat,
+  status, area_id, dll tetap seperti di database).
+- Satu transaksi untuk seluruh proses: sukses semua -> commit, gagal -> rollback.
+- Tambahan: `--dry-run` menjalankan semuanya lalu rollback (hanya laporan).
 
 PENTING — urutan jalan: file ini butuh role 'apsm' & 'outlet' plus user PIC
 Outlet (role outlet) yang dibuat di seeds/seeder.py. Jalankan seeds/seeder.py
 DULU, baru file ini.
 
-Mengikuti pola seeds/user_test_seeder.py:
-- Idempotent (aman dijalankan berulang, skip jika data sudah ada).
-- Menggunakan AsyncSession + SQLModel select.
+Jalankan dengan:
+    python -m seeds.distributor_area_seeder --dry-run   (cek dulu, tidak menyimpan)
+    python -m seeds.distributor_area_seeder             (simpan; outlet dummy dilewati)
+    python -m seeds.distributor_area_seeder --with-dummy-outlets   (khusus DB kosong)
 
-Catatan penting soal data sumber:
-1. Beberapa nama perusahaan MUNCUL BERULANG di area yang sama maupun
-   beda area (mis. "PT Tujuh Berlian Sakti" 4x di Area 2, atau
-   "PT Harsindo Mitra Perkasa" muncul di Area 1, 2, 3, dan 4). Ini
-   diasumsikan sebagai distributor/cabang berbeda dari grup usaha yang
-   sama, sehingga tetap diinput sebagai baris Distributor terpisah
-   dengan kode_distributor unik (bukan di-dedupe).
-2. Data sumber HANYA berisi nama perusahaan (tidak ada pemilik/telepon/
-   alamat/email per distributor). Field-field tsb diisi placeholder
-   ("-" / email dummy unik) supaya tetap idempotent & lolos constraint
-   unique. Silakan update manual belakangan lewat halaman kelola
-   distributor kalau data aslinya sudah ada.
-3. PIC Area (APSM) memakai nomor HP yang diberikan. Nama "Yulius"
-   dipakai di Area 2, 5, dan 6 (diasumsikan 1 orang yang pegang 3 area,
-   masing-masing dibuatkan akun terpisah per area — sama seperti pola
-   user_test_seeder.py sebelumnya).
-4. Outlet 100% data dummy (bukan data asli) — cuma 2 per area, ditautkan
-   ke distributor pertama/kedua yang sudah dibuat di atas, supaya ada
-   contoh relasi Distributor ↔ Outlet untuk testing. Tidak membuat
-   distributor baru — kalau kode_distributor yang dirujuk tidak
-   ditemukan, baris outlet itu di-skip dengan warning.
-
-Jalankan dengan: python -m seeds.distributor_area_seeder
+Catatan data sumber:
+1. Nama perusahaan yang berulang (mis. "PT Tujuh Berlian Sakti" 4x di A02)
+   diasumsikan cabang berbeda dari grup yang sama -> tetap baris Distributor
+   terpisah dengan kode unik (bukan di-dedupe).
+2. Data sumber hanya berisi nama perusahaan; field lain placeholder
+   ("-" / email dummy). Update manual lewat halaman kelola distributor.
+3. Nomor urut distributor = posisi (mulai 1) di list DISTRIBUTORS_BY_AREA.
+   JANGAN menyisipkan / mengurutkan ulang di tengah list; tambahkan data baru
+   hanya di AKHIR list supaya kode yang sudah tersimpan tidak bergeser.
+4. Outlet 100% data dummy, 2 per area, ditautkan ke distributor yang sudah ada.
+   Tidak membuat distributor baru. Kode outlet di-generate oleh
+   generate_kode_outlet() (max+1 dengan kunci baris distributor), identitas
+   idempotency = (distributor_id, nama_toko) atau kode legacy OUT-Ax-nnn.
 """
 import asyncio
+import re
 import sys
 import os
 
@@ -54,56 +64,109 @@ from app.models.user import User
 from app.models.area import Area
 from app.models.distributor import Distributor
 from app.models.outlet import Outlet
+from app.services.kode_generator import (
+    DIST_PREFIX, DIST_SEQ_WIDTH, OUTLET_SEQ_WIDTH, generate_kode_outlet,
+)
 
 DEFAULT_PASSWORD = "12345678"
+DRY_RUN = "--dry-run" in sys.argv
+
+# Outlet dummy (2 per area) hanya berguna di database KOSONG untuk testing relasi.
+# Di database yang sudah berisi, outlet dummy lama sudah menjadi baris biasa dan
+# bisa sudah di-rename / diedit (kode OUT-Ax-nnn -> OTL-..., nama diubah), sehingga
+# seeder tidak bisa lagi mengenalinya dan akan membuat duplikat.
+# Aktifkan hanya dengan sengaja: python -m seeds.distributor_area_seeder --with-dummy-outlets
+SEED_DUMMY_OUTLETS = "--with-dummy-outlets" in sys.argv
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 1. DATA AREA (wilayah operasional)
+# ATURAN KODE (satu-satunya tempat format kode didefinisikan)
+# ─────────────────────────────────────────────────────────────────────────────
+
+AREA_CODE_RE = re.compile(r"^A\d{2}$")
+DIST_CODE_RE = re.compile(rf"^{DIST_PREFIX}-(A\d{{2}})(\d{{{DIST_SEQ_WIDTH}}})$")
+OUTLET_CODE_RE = re.compile(rf"^OTL-A\d{{2}}\d{{3}}-\d{{{OUTLET_SEQ_WIDTH}}}$")
+
+
+class SeederValidationError(Exception):
+    """Data / kode tidak sesuai format standar. Seeding dibatalkan."""
+
+
+def validate_area_code(area_code: str) -> str:
+    if not AREA_CODE_RE.match(area_code or ""):
+        raise SeederValidationError(
+            f"Kode area '{area_code}' tidak valid. Format standar: A01..A99 (mis. 'A01')."
+        )
+    return area_code
+
+
+def build_distributor_code(area_code: str, sequence: int) -> str:
+    """('A01', 1) -> 'DIST-A01001' ; ('A07', 12) -> 'DIST-A07012'."""
+    validate_area_code(area_code)
+    if not 1 <= sequence < 10 ** DIST_SEQ_WIDTH:
+        raise SeederValidationError(
+            f"Nomor urut distributor {sequence} di luar rentang 1..{10 ** DIST_SEQ_WIDTH - 1} (area {area_code})."
+        )
+    return f"{DIST_PREFIX}-{area_code}{sequence:0{DIST_SEQ_WIDTH}d}"
+
+
+def parse_distributor_code(kode: str) -> tuple[str, int]:
+    """'DIST-A01001' -> ('A01', 1). Error jika format tidak standar."""
+    m = DIST_CODE_RE.match(kode or "")
+    if not m:
+        raise SeederValidationError(
+            f"Kode distributor '{kode}' tidak valid. Format standar: DIST-A01001."
+        )
+    return m.group(1), int(m.group(2))
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. DATA AREA (wilayah operasional) — kode standar A01..A07
 # ─────────────────────────────────────────────────────────────────────────────
 
 AREAS_DATA = [
-    {"kode_area": "AREA-01", "nama_area": "Area 1 - DI Yogyakarta & Jawa Tengah"},
-    {"kode_area": "AREA-02", "nama_area": "Area 2 - Jawa Timur, Bali & Nusa Tenggara"},
-    {"kode_area": "AREA-03", "nama_area": "Area 3 - DKI Jakarta, Banten & Jawa Barat"},
-    {"kode_area": "AREA-04", "nama_area": "Area 4 - Sumatera & sekitarnya"},
-    {"kode_area": "AREA-05", "nama_area": "Area 5 - Sulawesi & Papua"},
-    {"kode_area": "AREA-06", "nama_area": "Area 6 - Kalimantan"},
-    {"kode_area": "AREA-07", "nama_area": "Area 7 - NTT, NTB, Lombok & Bali"},
+    {"kode_area": "A01", "nama_area": "Area 1 - DI Yogyakarta & Jawa Tengah"},
+    {"kode_area": "A02", "nama_area": "Area 2 - Jawa Timur, Bali & Nusa Tenggara"},
+    {"kode_area": "A03", "nama_area": "Area 3 - DKI Jakarta, Banten & Jawa Barat"},
+    {"kode_area": "A04", "nama_area": "Area 4 - Sumatera & sekitarnya"},
+    {"kode_area": "A05", "nama_area": "Area 5 - Sulawesi & Papua"},
+    {"kode_area": "A06", "nama_area": "Area 6 - Kalimantan"},
+    {"kode_area": "A07", "nama_area": "Area 7 - NTT, NTB, Lombok & Bali"},
 ]
 
-# Estimasi total outlet per area (dari data referensi), sekadar dicatat di log,
-# TIDAK diinsert ke kolom manapun (skema Area diasumsikan tidak punya field ini).
+# Estimasi total outlet per area, hanya dicatat di log (tidak diinsert).
 AREA_TOTAL_OUTLETS = {
-    "AREA-01": 2694,
-    "AREA-02": 2939,
-    "AREA-03": 4388,
-    "AREA-04": 3224,
-    "AREA-05": 1877,
-    "AREA-06": None,
-    "AREA-07": None,
+    "A01": 2694,
+    "A02": 2939,
+    "A03": 4388,
+    "A04": 3224,
+    "A05": 1877,
+    "A06": None,
+    "A07": None,
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 2. DATA USER PIC AREA (role: apsm)
 # Format: (kode_area, nama, no_telepon, email)
+# Email TIDAK diubah (apsm.areaN@...) supaya cocok dengan user yang sudah ada.
 # ─────────────────────────────────────────────────────────────────────────────
 
 AREA_PIC_DATA = [
-    ("AREA-01", "Priyo",  "088239895400", "apsm.area1@saktipangan.co.id"),
-    ("AREA-02", "Yulius", "085101242211", "apsm.area2@saktipangan.co.id"),
-    ("AREA-03", "Irvan",  "081385304999", "apsm.area3@saktipangan.co.id"),
-    ("AREA-04", "Joko",   "081363297988", "apsm.area4@saktipangan.co.id"),
-    ("AREA-05", "Yulius", "085101242211", "apsm.area5@saktipangan.co.id"),
-    ("AREA-06", "Yulius", "085101242211", "apsm.area6@saktipangan.co.id"),
-    ("AREA-07", "Sigit",  "-",            "apsm.area7@saktipangan.co.id"),
+    ("A01", "Priyo",  "088239895400", "apsm.area1@saktipangan.co.id"),
+    ("A02", "Yulius", "085101242211", "apsm.area2@saktipangan.co.id"),
+    ("A03", "Irvan",  "081385304999", "apsm.area3@saktipangan.co.id"),
+    ("A04", "Joko",   "081363297988", "apsm.area4@saktipangan.co.id"),
+    ("A05", "Yulius", "085101242211", "apsm.area5@saktipangan.co.id"),
+    ("A06", "Yulius", "085101242211", "apsm.area6@saktipangan.co.id"),
+    ("A07", "Sigit",  "-",            "apsm.area7@saktipangan.co.id"),
 ]
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 3. DATA DISTRIBUTOR PER AREA (hanya nama perusahaan)
+# Nomor urut = posisi di list (mulai 1). Tambah data baru HANYA di akhir list.
 # ─────────────────────────────────────────────────────────────────────────────
 
 DISTRIBUTORS_BY_AREA = {
-    "AREA-01": [
+    "A01": [
         "CV Bintang Maju",
         "CV Salim Jaya Makmur",
         "CV Berkah Manis Sejahtera",
@@ -114,7 +177,7 @@ DISTRIBUTORS_BY_AREA = {
         "PT Sarana Bogatama",
         "PT Harsindo Mitra Perkasa",
     ],
-    "AREA-02": [
+    "A02": [
         "CV Kendari",
         "PT Trisakti Jaya Indonesia",
         "PT Lumbung Pangan Emas",
@@ -136,8 +199,19 @@ DISTRIBUTORS_BY_AREA = {
         "PT Rumah Papa Supplindo",
         "CV Berkah Lancar Jaya Abadi",
         "CV Laju Jaya Cemerlang",
+        "CV Landahur Bojonegoro",              # 022
+        "CV Landahur Lamongan",                # 023
+        "CV Landahur Tuban",                   # 024
+        "PT Tujuh Berlian Sakti Blitar",       # 025
+        "PT Tujuh Berlian Sakti Bojonegoro",   # 026
+        "PT Tujuh Berlian Sakti Jombang",      # 027
+        "PT Tujuh Berlian Sakti Kediri",       # 028
+        "PT Tujuh Berlian Sakti Madiun",       # 029
+        "PT Tujuh Berlian Sakti Malang",       # 030
+        "PT Harsindo Mitra Perkasa Kediri",    # 031
+        "CV Amanah Distribusi",                # 032
     ],
-    "AREA-03": [
+    "A03": [
         "PT Sukses Fuji Artha",
         "PT Harsindo Oetama Perkasa",
         "Wisnu Agung Setiawan",
@@ -167,8 +241,25 @@ DISTRIBUTORS_BY_AREA = {
         "CV Citra Sejati Plastik",
         "PT Dwitunggal Global Perkasa",
         "PT Caturaga Jaya Perkasa",
+        "PT Dwitunggal Global Perkasa Bekasi", # 030
+        "PT Dwitunggal Global Perkasa Bogor",  # 031
+        "PT Jenindo Prakarsa Purwakarta",      # 032
+        "PT Jenindo Prakarsa Serang",          # 033
+        "PT Jenindo Prakarsa Tangerang",       # 034
+        "PT Jenindo Prakarsa Tigaraksa",       # 035
+        "PT Jessindo Prakarsa Bogor",          # 036
+        "PT Jessindo Prakarsa Cianjur",        # 037
+        "PT Jessindo Prakarsa Cirebon",        # 038
+        "PT Jessindo Prakarsa Sukabumi",       # 039
+        "PT Sukses Fuji Artha Bandung",        # 040
+        "PT Sukses Fuji Artha Bogor",          # 041
+        "PT Sukses Fuji Artha Karawang",       # 042
+        "PT Sukses Fuji Artha Tangerang",      # 043
+        "PT Harsindo Mitra Perkasa Bandung",   # 044
+        "PT Harsindo Mitra Perkasa Cirebon",   # 045
+        "CV Kawans Sukses Mandiri",            # 046
     ],
-    "AREA-04": [
+    "A04": [
         "CV Radja Makmur",
         "CV Sukses Mandiri",
         "CV Anugerah Jaya Tjemerlang",
@@ -180,12 +271,12 @@ DISTRIBUTORS_BY_AREA = {
         "PT Sumber Karya Sejati",
         "PT Harsindo Mitra Perkasa",
     ],
-    "AREA-05": [
+    "A05": [
         "CV Megah Mitra Abadi",
         "CV Sadina Anagata Sejahtera",
         "PT Pasifik Sukses Bersama",
     ],
-    "AREA-06": [
+    "A06": [
         "CV Surya Putra",
         "CV Rukun Sukses Makmur",
         "PT Batu Apuh Jaya Perkasa",
@@ -193,7 +284,7 @@ DISTRIBUTORS_BY_AREA = {
         "CV Sumber Panganmas",
         "Bapak Yos",
     ],
-    "AREA-07": [
+    "A07": [
         "CV Megajaya Sentosa",
         "PT Sip Artha Bali",
         "PT Ayu Sukses Makmur",
@@ -204,69 +295,124 @@ DISTRIBUTORS_BY_AREA = {
     ],
 }
 
-# Prefix kode_distributor per area, dipakai untuk generate kode unik
-AREA_CODE_PREFIX = {
-    "AREA-01": "DIST-A1",
-    "AREA-02": "DIST-A2",
-    "AREA-03": "DIST-A3",
-    "AREA-04": "DIST-A4",
-    "AREA-05": "DIST-A5",
-    "AREA-06": "DIST-A6",
-    "AREA-07": "DIST-A7",
-}
-
 # ─────────────────────────────────────────────────────────────────────────────
-# 4. DATA OUTLET (dummy, 2 per area)
-# Nempel ke distributor yang SUDAH dibuat oleh seed_distributors() di atas
-# (dirujuk lewat kode_distributor yang sama), supaya tidak ada distributor
-# baru yang ke-generate hanya gara-gara nyeeder outlet.
-# Format: (kode_outlet, nama_toko, pemilik_toko, tipe_toko, kode_distributor,
+# 4. DATA OUTLET (dummy, 2 per area) — kode distributor format standar
+# Format: (kode_legacy, nama_toko, pemilik_toko, tipe_toko, kode_distributor,
 #          email_user_pic, no_hp, alamat)
+# Kolom pertama (OUT-A1-001 dst) HANYA referensi kode LEGACY untuk deteksi outlet
+# dummy yang mungkin sudah ada. Kode outlet baru dibuat generate_kode_outlet()
+# -> OTL-A01001-001 dst.
 # ─────────────────────────────────────────────────────────────────────────────
 
 OUTLETS_DATA = [
-    # Area 1 — nempel ke DIST-A1-001 (CV Bintang Maju) & DIST-A1-004 (CV Gemilang Sukses Sejati)
-    ("OUT-A1-001", "Toko Berkah Jaya", "Ahmad Berkah", "retail", "DIST-A1-001",
+    # A01 — DIST-A01001 (CV Bintang Maju) & DIST-A01004 (CV Gemilang Sukses Sejati)
+    ("OUT-A1-001", "Toko Berkah Jaya", "Ahmad Berkah", "retail", "DIST-A01001",
      "outlet.a1.1@saktipangan.co.id", "08211000101", "Jl. Magelang No. 10, Yogyakarta"),
-    ("OUT-A1-002", "Warung Marlina",  "Siti Marlina", "grosir", "DIST-A1-004",
+    ("OUT-A1-002", "Warung Marlina",  "Siti Marlina", "grosir", "DIST-A01004",
      "outlet.a1.2@saktipangan.co.id", "08211000102", "Jl. Solo No. 25, Klaten"),
 
-    # Area 2 — DIST-A2-001 (CV Kendari) & DIST-A2-009 (PT Tujuh Berlian Sakti #1)
-    ("OUT-A2-001", "Toko Wijaya",     "Bambang Wijaya", "retail", "DIST-A2-001",
+    # A02 — DIST-A02001 (CV Kendari) & DIST-A02009 (PT Tujuh Berlian Sakti #1)
+    ("OUT-A2-001", "Toko Wijaya",     "Bambang Wijaya", "retail", "DIST-A02001",
      "outlet.a2.1@saktipangan.co.id", "08211000201", "Jl. Ahmad Yani No. 5, Surabaya"),
-    ("OUT-A2-002", "Minimart Puspita","Endang Puspita", "retail", "DIST-A2-009",
+    ("OUT-A2-002", "Minimart Puspita","Endang Puspita", "retail", "DIST-A02009",
      "outlet.a2.2@saktipangan.co.id", "08211000202", "Jl. Diponegoro No. 8, Malang"),
 
-    # Area 3 — DIST-A3-001 (PT Sukses Fuji Artha #1) & DIST-A3-014 (CV Dodi Jaya)
-    ("OUT-A3-001", "Toko Hartono",    "Rudi Hartono", "grosir", "DIST-A3-001",
+    # A03 — DIST-A03001 (PT Sukses Fuji Artha #1) & DIST-A03014 (CV Dodi Jaya)
+    ("OUT-A3-001", "Toko Hartono",    "Rudi Hartono", "grosir", "DIST-A03001",
      "outlet.a3.1@saktipangan.co.id", "08211000301", "Jl. Sudirman No. 12, Jakarta Selatan"),
-    ("OUT-A3-002", "Warung Astuti",   "Yuni Astuti",  "retail", "DIST-A3-014",
+    ("OUT-A3-002", "Warung Astuti",   "Yuni Astuti",  "retail", "DIST-A03014",
      "outlet.a3.2@saktipangan.co.id", "08211000302", "Jl. Cihampelas No. 20, Bandung"),
 
-    # Area 4 — DIST-A4-001 (CV Radja Makmur) & DIST-A4-005 (Ardhi Afrianto)
-    ("OUT-A4-001", "Toko Kurniawan",  "Dedi Kurniawan", "retail", "DIST-A4-001",
+    # A04 — DIST-A04001 (CV Radja Makmur) & DIST-A04005 (Ardhi Afrianto)
+    ("OUT-A4-001", "Toko Kurniawan",  "Dedi Kurniawan", "retail", "DIST-A04001",
      "outlet.a4.1@saktipangan.co.id", "08211000401", "Jl. Sisingamangaraja No. 7, Medan"),
-    ("OUT-A4-002", "Grosir Fitriani", "Fitriani",       "grosir", "DIST-A4-005",
+    ("OUT-A4-002", "Grosir Fitriani", "Fitriani",       "grosir", "DIST-A04005",
      "outlet.a4.2@saktipangan.co.id", "08211000402", "Jl. Jenderal Sudirman No. 3, Palembang"),
 
-    # Area 5 — DIST-A5-001 (CV Megah Mitra Abadi) & DIST-A5-003 (PT Pasifik Sukses Bersama)
-    ("OUT-A5-001", "Toko Gunawan",    "Hendra Gunawan", "retail", "DIST-A5-001",
+    # A05 — DIST-A05001 (CV Megah Mitra Abadi) & DIST-A05003 (PT Pasifik Sukses Bersama)
+    ("OUT-A5-001", "Toko Gunawan",    "Hendra Gunawan", "retail", "DIST-A05001",
      "outlet.a5.1@saktipangan.co.id", "08211000501", "Jl. Hertasning No. 9, Makassar"),
-    ("OUT-A5-002", "Warung Ramadhani","Nia Ramadhani",  "retail", "DIST-A5-003",
+    ("OUT-A5-002", "Warung Ramadhani","Nia Ramadhani",  "retail", "DIST-A05003",
      "outlet.a5.2@saktipangan.co.id", "08211000502", "Jl. Yos Sudarso No. 4, Jayapura"),
 
-    # Area 6 — DIST-A6-001 (CV Surya Putra) & DIST-A6-004 (CV Tunas Megah Karunia)
-    ("OUT-A6-001", "Toko Riyadi",     "Slamet Riyadi", "grosir", "DIST-A6-001",
+    # A06 — DIST-A06001 (CV Surya Putra) & DIST-A06004 (CV Tunas Megah Karunia)
+    ("OUT-A6-001", "Toko Riyadi",     "Slamet Riyadi", "grosir", "DIST-A06001",
      "outlet.a6.1@saktipangan.co.id", "08211000601", "Jl. Ahmad Yani No. 15, Balikpapan"),
-    ("OUT-A6-002", "Minimart Sari",   "Wulan Sari",    "retail", "DIST-A6-004",
+    ("OUT-A6-002", "Minimart Sari",   "Wulan Sari",    "retail", "DIST-A06004",
      "outlet.a6.2@saktipangan.co.id", "08211000602", "Jl. Gajah Mada No. 6, Pontianak"),
 
-    # Area 7 — DIST-A7-001 (CV Megajaya Sentosa) & DIST-A7-005 (CV Kawan baru)
-    ("OUT-A7-001", "Toko Suarta",     "Made Suarta",  "retail", "DIST-A7-001",
+    # A07 — DIST-A07001 (CV Megajaya Sentosa) & DIST-A07005 (CV Kawan baru)
+    ("OUT-A7-001", "Toko Suarta",     "Made Suarta",  "retail", "DIST-A07001",
      "outlet.a7.1@saktipangan.co.id", "08211000701", "Jl. Gatot Subroto No. 11, Denpasar"),
-    ("OUT-A7-002", "Warung Sriani",   "Kadek Sriani", "retail", "DIST-A7-005",
+    ("OUT-A7-002", "Warung Sriani",   "Kadek Sriani", "retail", "DIST-A07005",
      "outlet.a7.2@saktipangan.co.id", "08211000702", "Jl. Sudirman No. 2, Mataram"),
 ]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# VALIDASI
+# ─────────────────────────────────────────────────────────────────────────────
+
+def seeded_distributor_codes() -> dict[str, str]:
+    """{kode_distributor: nama_perusahaan} dari data sumber, dibentuk lewat build_distributor_code."""
+    result: dict[str, str] = {}
+    for kode_area, nama_list in DISTRIBUTORS_BY_AREA.items():
+        for idx, nama in enumerate(nama_list, start=1):
+            result[build_distributor_code(kode_area, idx)] = nama
+    return result
+
+
+def validate_static_data() -> None:
+    """Validasi data hardcoded sebelum menyentuh database."""
+    area_codes = [a["kode_area"] for a in AREAS_DATA]
+    for code in area_codes:
+        validate_area_code(code)
+    if len(set(area_codes)) != len(area_codes):
+        raise SeederValidationError("AREAS_DATA memuat kode_area ganda.")
+
+    for name, keys in (
+        ("AREA_TOTAL_OUTLETS", AREA_TOTAL_OUTLETS.keys()),
+        ("DISTRIBUTORS_BY_AREA", DISTRIBUTORS_BY_AREA.keys()),
+        ("AREA_PIC_DATA", [row[0] for row in AREA_PIC_DATA]),
+    ):
+        for key in keys:
+            validate_area_code(key)
+            if key not in area_codes:
+                raise SeederValidationError(f"{name} merujuk area '{key}' yang tidak ada di AREAS_DATA.")
+
+    codes = seeded_distributor_codes()
+    for row in OUTLETS_DATA:
+        kode_out, kode_dist = row[0], row[4]
+        parse_distributor_code(kode_dist)
+        if kode_dist not in codes:
+            raise SeederValidationError(
+                f"Outlet '{kode_out}' merujuk distributor '{kode_dist}' yang tidak ada di DISTRIBUTORS_BY_AREA."
+            )
+
+
+async def audit_database(session) -> None:
+    """Tolak jalan jika DB masih memuat kode area / distributor berformat lama."""
+    rows = (await session.execute(select(Area.kode_area))).scalars().all()
+    bad_areas = sorted(k for k in rows if not AREA_CODE_RE.match(k or ""))
+    if bad_areas:
+        raise SeederValidationError(
+            f"Ditemukan {len(bad_areas)} kode area format lama/tidak valid di DB: {bad_areas[:10]}. "
+            f"Normalisasi dulu (A01..A07) sebelum seeding."
+        )
+
+    rows = (await session.execute(select(Distributor.kode_distributor))).scalars().all()
+    bad_dists = sorted(k for k in rows if not DIST_CODE_RE.match(k or ""))
+    if bad_dists:
+        raise SeederValidationError(
+            f"Ditemukan {len(bad_dists)} kode distributor format lama/tidak valid di DB: {bad_dists[:10]}. "
+            f"Normalisasi dulu (DIST-A01001) sebelum seeding."
+        )
+
+    rows = (await session.execute(select(Outlet.kode_outlet))).scalars().all()
+    bad_outlets = sorted(k for k in rows if not OUTLET_CODE_RE.match(k or ""))
+    if bad_outlets:
+        # Hanya peringatan: outlet lama tidak diubah seeder, tapi perlu migrasi manual.
+        print(f"⚠  {len(bad_outlets)} kode outlet di DB tidak berformat standar (OTL-A01001-0001): {bad_outlets[:10]}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -294,11 +440,11 @@ async def get_distributor_by_kode(session, kode: str):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# SEED FUNCTIONS
+# SEED FUNCTIONS (tidak ada commit di sini — commit/rollback diputuskan di main())
 # ─────────────────────────────────────────────────────────────────────────────
 
 async def seed_areas(session):
-    """Seed 7 area jika belum ada."""
+    """Get-or-create 7 area. Area yang sudah ada dipakai apa adanya (tidak di-update)."""
     print("\n🗺️  Seeding Areas...")
     for data in AREAS_DATA:
         existing = await get_area_by_kode(session, data["kode_area"])
@@ -306,19 +452,18 @@ async def seed_areas(session):
             print(f"   ⏭  Area '{data['kode_area']}' sudah ada, skip.")
             continue
         session.add(Area(**data))
+        await session.flush()
         total = AREA_TOTAL_OUTLETS.get(data["kode_area"])
         note = f" (~{total} outlet)" if total else ""
         print(f"   ✅ Area '{data['kode_area']} - {data['nama_area']}'{note} dibuat.")
-    await session.commit()
 
 
 async def seed_area_pic_users(session):
-    """Seed user PIC Area (role apsm) dan set sebagai pic_user_id di Area."""
+    """Get-or-create user PIC Area (role apsm); set pic_user_id hanya jika masih kosong."""
     print("\n👤 Seeding PIC Area (APSM)...")
     role = await get_role(session, "apsm")
     if not role:
-        print("   ❌ Role 'apsm' tidak ditemukan! Jalankan seeder role dulu.")
-        return
+        raise SeederValidationError("Role 'apsm' tidak ditemukan! Jalankan seeds/seeder.py dulu.")
 
     for kode_area, nama, no_telepon, email in AREA_PIC_DATA:
         user = await get_user_by_email(session, email)
@@ -338,42 +483,54 @@ async def seed_area_pic_users(session):
             print(f"   ⏭  User PIC '{email}' sudah ada, skip.")
 
         area = await get_area_by_kode(session, kode_area)
-        if area and area.pic_user_id is None:
+        if not area:
+            print(f"      ❌ Area '{kode_area}' tidak ditemukan, PIC tidak di-assign.")
+        elif area.pic_user_id is None:
             area.pic_user_id = user.id
             session.add(area)
+            await session.flush()
             print(f"      🔗 '{kode_area}' di-assign ke PIC '{nama}'.")
-        elif area and area.pic_user_id is not None:
+        else:
             print(f"      ⏭  '{kode_area}' sudah punya PIC, skip assign.")
-
-    await session.commit()
 
 
 async def seed_distributors(session):
-    """Seed semua distributor per area dari DISTRIBUTORS_BY_AREA."""
+    """
+    Get-or-create distributor. Lookup HANYA lewat kode_distributor standar.
+    Distributor yang sudah ada tidak diubah sama sekali (hanya diberi warning
+    kalau nama / area di DB berbeda dari data sumber).
+    """
     print("\n🏭 Seeding Distributors per Area...")
 
     total_created = 0
     total_skipped = 0
 
     for kode_area, nama_list in DISTRIBUTORS_BY_AREA.items():
-        area = await get_area_by_kode(session, kode_area)
+        # Kunci baris area (sama seperti generate_kode_distributor) agar tidak
+        # balapan dengan pembuatan distributor lewat aplikasi di area yang sama.
+        area = (await session.execute(
+            select(Area).where(Area.kode_area == kode_area).with_for_update()
+        )).scalar_one_or_none()
         if not area:
-            print(f"   ❌ Area '{kode_area}' tidak ditemukan, skip {len(nama_list)} distributor.")
-            continue
+            raise SeederValidationError(f"Area '{kode_area}' tidak ditemukan; tidak bisa membuat distributornya.")
 
-        prefix = AREA_CODE_PREFIX[kode_area]
         print(f"\n   [{kode_area}] {area.nama_area}")
 
         for idx, nama_perusahaan in enumerate(nama_list, start=1):
-            kode_dist = f"{prefix}-{idx:03d}"
+            kode_dist = build_distributor_code(kode_area, idx)
 
             existing = await get_distributor_by_kode(session, kode_dist)
             if existing:
-                print(f"      ⏭  '{kode_dist}' ({nama_perusahaan}) sudah ada, skip.")
                 total_skipped += 1
+                print(f"      ⏭  '{kode_dist}' ({existing.nama_perusahaan}) sudah ada, skip.")
+                if existing.nama_perusahaan != nama_perusahaan:
+                    print(f"         ⚠  nama di DB '{existing.nama_perusahaan}' != data sumber "
+                          f"'{nama_perusahaan}' (tidak ditimpa — cek urutan list).")
+                if existing.area_id != area.id:
+                    print(f"         ⚠  '{kode_dist}' berada di area lain di DB (tidak diubah).")
                 continue
 
-            dist = Distributor(
+            session.add(Distributor(
                 area_id=area.id,
                 kode_distributor=kode_dist,
                 nama_perusahaan=nama_perusahaan,
@@ -382,47 +539,74 @@ async def seed_distributors(session):
                 email_perusahaan=f"{kode_dist.lower()}@saktipangan.co.id",
                 alamat_lengkap="-",
                 status="aktif",
-            )
-            session.add(dist)
+            ))
+            await session.flush()
             total_created += 1
             print(f"      ✅ '{kode_dist}' - {nama_perusahaan} dibuat.")
 
-    await session.commit()
     print(f"\n   Ringkasan distributor: {total_created} dibuat, {total_skipped} sudah ada (skip).")
 
 
 async def seed_outlets(session):
     """
-    Seed outlet dummy dari OUTLETS_DATA, ditautkan ke distributor yang
-    sudah ada (dari seed_distributors()) dan user PIC role 'outlet' yang
-    sudah ada (dari seeder.py). TIDAK membuat distributor baru — kalau
-    kode_distributor yang dirujuk belum ada, baris itu di-skip dengan
-    warning, bukan auto-create (mencegah duplikasi/ketidaksengajaan).
+    Get-or-create outlet dummy. Kode outlet dibuat generate_kode_outlet()
+    (format OTL-A01001-001). Idempotency:
+      1. outlet dengan (distributor_id, nama_toko) sama sudah ada -> skip
+      2. outlet dengan kode LEGACY (OUT-A1-001) sudah ada          -> skip (tidak di-rename)
+    Tidak membuat distributor baru. PIC hanya di-set jika tidak melanggar aturan
+    "1 user = outlet di 1 distributor saja" (validate_pic_distributor_consistency).
     """
     print("\n🏪 Seeding Outlets (dummy)...")
 
     total_created = 0
     total_skipped = 0
 
-    for kode_out, nama_toko, pemilik_toko, tipe_toko, kode_dist, email_pic, no_hp, alamat in OUTLETS_DATA:
-        result = await session.execute(select(Outlet).where(Outlet.kode_outlet == kode_out))
-        if result.scalar_one_or_none():
-            print(f"   ⏭  Outlet '{kode_out}' sudah ada, skip.")
+    for kode_legacy, nama_toko, pemilik_toko, tipe_toko, kode_dist, email_pic, no_hp, alamat in OUTLETS_DATA:
+        dist = await get_distributor_by_kode(session, kode_dist)
+        if not dist:
+            print(f"   ❌ Distributor '{kode_dist}' tidak ditemukan, skip outlet '{nama_toko}'.")
+            continue
+
+        same = (await session.execute(
+            select(Outlet).where(Outlet.distributor_id == dist.id, Outlet.nama_toko == nama_toko)
+        )).scalars().first()
+        if same:
+            print(f"   ⏭  Outlet '{nama_toko}' sudah ada di {kode_dist} ({same.kode_outlet}), skip.")
             total_skipped += 1
             continue
 
-        dist = await get_distributor_by_kode(session, kode_dist)
-        if not dist:
-            print(f"   ❌ Distributor '{kode_dist}' tidak ditemukan, skip outlet '{kode_out}'. "
-                  f"Jalankan seed_distributors() dulu.")
+        legacy = (await session.execute(
+            select(Outlet).where(Outlet.kode_outlet == kode_legacy)
+        )).scalar_one_or_none()
+        if legacy:
+            print(f"   ⏭  Outlet legacy '{kode_legacy}' sudah ada, skip (kode tidak di-rename; migrasi manual bila perlu).")
+            total_skipped += 1
             continue
 
+        pic_user_id = None
         pic_user = await get_user_by_email(session, email_pic)
         if not pic_user:
             print(f"   ⚠  User PIC '{email_pic}' tidak ditemukan (jalankan seeds/seeder.py dulu), "
-                  f"outlet '{kode_out}' tetap dibuat tanpa pic_user_id.")
+                  f"outlet '{nama_toko}' dibuat tanpa pic_user_id.")
+        else:
+            konflik = (await session.execute(
+                select(Outlet.id).where(
+                    Outlet.pic_user_id == pic_user.id,
+                    Outlet.distributor_id != dist.id,
+                ).limit(1)
+            )).first()
+            if konflik:
+                print(f"   ⚠  PIC '{email_pic}' sudah PIC outlet di distributor lain, "
+                      f"outlet '{nama_toko}' dibuat tanpa pic_user_id.")
+            else:
+                pic_user_id = pic_user.id
 
-        outlet = Outlet(
+        try:
+            kode_out = await generate_kode_outlet(session, dist.id)
+        except ValueError as exc:
+            raise SeederValidationError(str(exc))
+
+        session.add(Outlet(
             distributor_id=dist.id,
             kode_outlet=kode_out,
             nama_toko=nama_toko,
@@ -430,63 +614,80 @@ async def seed_outlets(session):
             tipe_toko=tipe_toko,
             no_hp=no_hp,
             alamat_lengkap=alamat,
-            pic_user_id=pic_user.id if pic_user else None,
+            pic_user_id=pic_user_id,
             status="aktif",
-        )
-        session.add(outlet)
+        ))
+        await session.flush()   # supaya generate berikutnya melihat kode ini
         total_created += 1
         print(f"   ✅ Outlet '{kode_out} - {nama_toko}' dibuat (dist: {kode_dist}).")
 
-    await session.commit()
     print(f"\n   Ringkasan outlet: {total_created} dibuat, {total_skipped} sudah ada (skip).")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# SUMMARY
+# SUMMARY & MAIN
 # ─────────────────────────────────────────────────────────────────────────────
 
 def print_summary():
     print("\n" + "=" * 60)
-    print("  📋 RINGKASAN SEEDING AREA & DISTRIBUTOR")
+    print("  📋 RINGKASAN DATA SUMBER AREA & DISTRIBUTOR")
     print("=" * 60)
     print(f"  Password semua akun PIC Area : {DEFAULT_PASSWORD}")
     print("-" * 60)
     for kode_area, nama, no_telepon, email in AREA_PIC_DATA:
         area_desc = next(a["nama_area"] for a in AREAS_DATA if a["kode_area"] == kode_area)
         jumlah_dist = len(DISTRIBUTORS_BY_AREA.get(kode_area, []))
-        jumlah_outlet = sum(1 for o in OUTLETS_DATA if o[4].startswith(AREA_CODE_PREFIX[kode_area]))
+        jumlah_outlet = sum(1 for o in OUTLETS_DATA if parse_distributor_code(o[4])[0] == kode_area)
         print(f"  {area_desc}")
         print(f"    PIC   : {nama} ({no_telepon}) - {email}")
-        print(f"    Total distributor di-seed: {jumlah_dist}")
-        print(f"    Total outlet dummy di-seed: {jumlah_outlet}")
+        print(f"    Distributor di data sumber: {jumlah_dist}")
+        print(f"    Outlet dummy di data sumber: {jumlah_outlet}")
     print("=" * 60)
-    print("  ⚠️  Field pemilik/no_telepon/alamat/email distributor masih")
-    print("      placeholder ('-' / email dummy). Update manual setelah")
-    print("      data asli tersedia.")
-    print("  ⚠️  Outlet di atas 100% dummy (bukan dari data asli) — hanya")
-    print("      2 per area untuk keperluan testing relasi Distributor↔Outlet.")
+    print("  ⚠️  Field pemilik/no_telepon/alamat/email distributor baru masih")
+    print("      placeholder ('-' / email dummy). Update manual setelah data asli ada.")
+    print("  ⚠️  Outlet di atas 100% dummy — hanya untuk testing relasi Distributor↔Outlet.")
     print("=" * 60)
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# MAIN
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def main():
     print("=" * 60)
     print("  FKP SaktiFood — Area, Distributor & Outlet Seeder")
+    if DRY_RUN:
+        print("  MODE DRY-RUN: semua perubahan akan di-rollback")
     print("=" * 60)
 
+    validate_static_data()
+
     async with AsyncSessionLocal() as session:
-        await seed_areas(session)
-        await seed_area_pic_users(session)
-        await seed_distributors(session)
-        await seed_outlets(session)
+        try:
+            await audit_database(session)
+            await seed_areas(session)
+            await seed_area_pic_users(session)
+            await seed_distributors(session)
+            if SEED_DUMMY_OUTLETS:
+                await seed_outlets(session)
+            else:
+                print("\n🏪 Seeding Outlets (dummy) dilewati (aktifkan dengan --with-dummy-outlets).")
+
+            if DRY_RUN:
+                await session.rollback()
+                print("\n  ↩️  DRY-RUN: tidak ada yang disimpan.")
+            else:
+                await session.commit()
+                print("\n  💾 Commit berhasil.")
+        except Exception:
+            await session.rollback()
+            print("\n  ❌ Terjadi error — seluruh perubahan di-rollback.")
+            raise
 
     print_summary()
-    print("\n  ✅ Seeding Area, Distributor & Outlet selesai!")
+    print("\n  ✅ Selesai!")
     print("=" * 60)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except SeederValidationError as exc:
+        print(f"\n  ❌ VALIDASI GAGAL: {exc}")
+        sys.exit(1)

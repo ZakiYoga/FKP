@@ -11,14 +11,22 @@ Aman dijalankan setelah distributor_area_seeder.py pernah dijalankan:
 - Idempotent: user dicek by email, relasi dicek by (distributor_id, user_id).
   Kalau user sudah ada tapi belum tertaut, hanya relasinya yang dibuat.
 
+EMAIL: pola email LAMA dipertahankan walau kode distributor sudah berformat
+baru (DIST-A02022 -> distributor.a2.022@...). Dengan begitu akun yang sudah
+dibuat sebelum penyeragaman kode tetap dikenali (tidak muncul akun ganda) dan
+kredensial login yang sudah dipakai tidak berubah.
+
 Urutan jalan:
     1. python -m seeds.seeder                    (role 'distributor' dibuat di sini)
     2. python -m seeds.distributor_area_seeder   (distributor)
     3. python -m seeds.distributor_user_seeder   (file ini)
 
-Jalankan dengan: python -m seeds.distributor_user_seeder
+Jalankan dengan:
+    python -m seeds.distributor_user_seeder --dry-run   (hitung saja, di-rollback)
+    python -m seeds.distributor_user_seeder             (simpan)
 """
 import asyncio
+import re
 import sys
 import os
 
@@ -37,6 +45,7 @@ from app.models.distributor import Distributor, DistributorUser
 
 DEFAULT_PASSWORD = "12345678"
 EMAIL_DOMAIN = "saktipangan.co.id"
+DRY_RUN = "--dry-run" in sys.argv
 
 # Data sumber punya nama perusahaan yang berulang (mis. "PT Tujuh Berlian Sakti"
 # 4x di Area 2, "PT Harsindo Mitra Perkasa" di beberapa area).
@@ -46,15 +55,27 @@ EMAIL_DOMAIN = "saktipangan.co.id"
 #            cocok untuk menguji 1 pemilik dengan banyak distributor)
 GROUP_BY_COMPANY = False
 
+_DIST_CODE_RE = re.compile(r"^DIST-A(\d{2})(\d{3})$")
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # HELPERS
 # ─────────────────────────────────────────────────────────────────────────────
 
 def build_email(kode_distributor: str) -> str:
-    """DIST-A1-001 -> distributor.a1.001@saktipangan.co.id"""
-    local = kode_distributor.lower().replace("dist-", "distributor.").replace("-", ".")
-    return f"{local}@{EMAIL_DOMAIN}"
+    """
+    DIST-A02022 -> distributor.a2.022@saktipangan.co.id
+
+    Sengaja identik dengan pola lama (DIST-A2-022 -> distributor.a2.022@...)
+    supaya akun yang sudah ada tidak diduplikasi.
+    """
+    m = _DIST_CODE_RE.match(kode_distributor or "")
+    if not m:
+        raise ValueError(
+            f"Kode distributor '{kode_distributor}' tidak berformat DIST-Axxnnn. "
+            "Seragamkan kode distributor dulu."
+        )
+    return f"distributor.a{int(m.group(1))}.{m.group(2)}@{EMAIL_DOMAIN}"
 
 
 def build_nama(dist: Distributor) -> str:
@@ -86,7 +107,7 @@ async def link_exists(session, distributor_id, user_id) -> bool:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# SEED FUNCTION
+# SEED FUNCTION (tidak commit di sini — commit/rollback diputuskan di main())
 # ─────────────────────────────────────────────────────────────────────────────
 
 async def seed_distributor_users(session) -> list[tuple[str, str]]:
@@ -128,7 +149,7 @@ async def seed_distributor_users(session) -> list[tuple[str, str]]:
         else:
             user = User(
                 role_id=role.id,
-                nama=build_nama(first),
+                first_name=build_nama(first)[:100],
                 email=email,
                 password_hash=hash_password(DEFAULT_PASSWORD),
                 no_telepon=clean_phone(first.no_telepon),
@@ -137,7 +158,7 @@ async def seed_distributor_users(session) -> list[tuple[str, str]]:
             session.add(user)
             await session.flush()  # pastikan user tersimpan sebelum dirujuk FK
             created_users += 1
-            print(f"   ✅ User '{email}' ({user.nama}) dibuat.")
+            print(f"   ✅ User '{email}' ({user.first_name}) dibuat.")
 
         for dist in dist_list:
             if await link_exists(session, dist.id, user.id):
@@ -158,7 +179,6 @@ async def seed_distributor_users(session) -> list[tuple[str, str]]:
 
         summary.append((email, first.nama_perusahaan))
 
-    await session.commit()
     print(
         f"\n   Ringkasan: {created_users} user dibuat, "
         f"{created_links} relasi dibuat, {skipped_links} relasi sudah ada (skip)."
@@ -185,10 +205,23 @@ def print_summary(summary: list[tuple[str, str]]):
 async def main():
     print("=" * 60)
     print("  FKP SaktiFood — Distributor User Seeder")
+    if DRY_RUN:
+        print("  MODE DRY-RUN: semua perubahan akan di-rollback")
     print("=" * 60)
 
     async with AsyncSessionLocal() as session:
-        summary = await seed_distributor_users(session)
+        try:
+            summary = await seed_distributor_users(session)
+            if DRY_RUN:
+                await session.rollback()
+                print("\n  ↩️  DRY-RUN: tidak ada yang disimpan.")
+            else:
+                await session.commit()
+                print("\n  💾 Commit berhasil.")
+        except Exception:
+            await session.rollback()
+            print("\n  ❌ Terjadi error — seluruh perubahan di-rollback.")
+            raise
 
     if summary:
         print_summary(summary)

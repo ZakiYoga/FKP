@@ -81,7 +81,7 @@ def test_logika_digerakkan_konstanta_bukan_nama(monkeypatch):
 # ─── ProductCreate ───────────────────────────────────────────────────────────
 
 def _create(**kw):
-    dasar = dict(kode_produk="X-1", nama_produk="Produk X", berat_gr=1000)
+    dasar = {"kode_produk": "X-1", "nama_produk": "Produk X", "berat_gr": 1000, "class": "general"}
     return ProductCreate(**{**dasar, **kw})
 
 

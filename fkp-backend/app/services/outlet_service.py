@@ -28,7 +28,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.outlet import Outlet
 from app.models.user import User
 from app.models.distributor import Distributor
+from app.models.role import Role
 from app.schemas.outlet import OutletCreate, OutletResponse, OutletSelfUpdate, OutletUpdate
+from app.services.kode_generator import generate_kode_outlet
 from app.services.wilayah_service import attach_wilayah, ensure_kelurahan
 from app.services.authz_helpers import (
     has_global_access,
@@ -327,16 +329,6 @@ async def create_outlet(
             db,
             forbidden_message="Anda tidak berhak membuat outlet untuk distributor ini.",
         )
-
-    # Cek kode_outlet unik
-    existing = await db.execute(
-        select(Outlet).where(Outlet.kode_outlet == data.kode_outlet)
-    )
-    if existing.scalar_one_or_none():
-        raise HTTPException(
-            status_code=400,
-            detail=f"Kode outlet '{data.kode_outlet}' sudah digunakan.",
-        )
     
     await ensure_kelurahan(db, data.kelurahan_id)
     
@@ -351,7 +343,13 @@ async def create_outlet(
         )
     else:
         outlet_data["pic_user_id"] = None
+        
+    try:
+        outlet_data["kode_outlet"] = await generate_kode_outlet(db, data.distributor_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
+    outlet_data["status"] = "aktif"
     outlet = Outlet(**outlet_data)
     db.add(outlet)
     await db.commit()
@@ -598,10 +596,13 @@ async def get_assignable_pic_users(
 
     result = await db.execute(
         select(User)
+        .join(Role, Role.id == User.role_id)
         .where(
             User.is_active == True,
+            Role.kode_role == "outlet",
             User.id.notin_(konflik_subquery),
         )
         .order_by(User.first_name, User.last_name)
     )
+
     return result.scalars().all()

@@ -58,7 +58,6 @@ router = APIRouter()
 
 
 def _context_to_response(context: dict) -> BapkpResponse:
-    """Map dict hasil build_bapkp_context() -> BapkpResponse."""
     ba = context["ba"]
     outlet = context.get("outlet") or {}
     return BapkpResponse(
@@ -66,11 +65,11 @@ def _context_to_response(context: dict) -> BapkpResponse:
         fkp_id=context["fkp"]["id"],
         nomor_fkp=context["fkp"]["nomor_fkp"],
         nomor_ba=ba["nomor_ba"],
-        hari_pemeriksaan=ba["hari_pemeriksaan"],
         tanggal_pemeriksaan=ba["tanggal_pemeriksaan"],
         tanggal_diterima_qc=ba["tanggal_diterima_qc"],
         tenggat_terpenuhi=ba["tenggat_terpenuhi"],
         catatan_pemeriksaan=ba["catatan_pemeriksaan"],
+        sumber_ketidaksesuaian=ba["sumber_ketidaksesuaian"],
         outlet_nama=outlet.get("nama_toko"),
         distributor_nama=outlet.get("distributor_name"),
         items=[
@@ -80,13 +79,10 @@ def _context_to_response(context: dict) -> BapkpResponse:
                 jenis_kemasan=item["jenis_kemasan"],
                 batch_number=item["batch_number"],
                 qty=item["qty"],
+                expired_date=item["expired_date"],
                 deskripsi_keluhan=item["deskripsi_keluhan"],
                 ada_sample_keluhan=item["ada_sample_keluhan"],
                 kondisi_sample=item["kondisi_sample"],
-                tanggal_kadaluarsa=item["tanggal_kadaluarsa"],
-                umur_produk=item["umur_produk"],
-                tanggal_dikirim=item["tanggal_dikirim"],
-                lama_di_gudang_spp=item["lama_di_gudang_spp"],
             )
             for item in context["items"]
         ],

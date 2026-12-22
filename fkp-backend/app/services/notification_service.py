@@ -245,8 +245,8 @@ async def kirim_notifikasi_transisi(
             )
         if fkp.submitted_by not in apsm_ids:   # APSM pembuat FKP tidak perlu konfirmasi ke diri sendiri
             await _buat_notif(db, fkp.submitted_by, fkp_id,
-                judul=f"FKP Diterima, Ditangani APSM: {nomor}",
-                pesan=f"FKP {nomor} telah diterima dan akan ditangani langsung oleh APSM area Anda.",
+                judul=f"FKP Terkirim, Ditangani APSM: {nomor}",
+                pesan=f"FKP {nomor} telah diterima dan akan ditangani langsung oleh APSM kami di area Anda.",
                 tipe=TipeNotifikasi.STATUS_CHANGE,
             )
 
@@ -451,7 +451,7 @@ async def kirim_notifikasi_transisi(
         )
         # Notify submitter — info
         await _buat_notif(db, fkp.submitted_by, fkp_id,
-            judul=f"FKP Diterima ✅: {nomor}",
+            judul=f"FKP Diterima : {nomor}",
             pesan=(
                 f"FKP {nomor} telah disetujui {disetujui_oleh}. "
                 f"Proses resolusi akan segera dilakukan."
@@ -483,7 +483,7 @@ async def kirim_notifikasi_transisi(
 
 
     # ── ACCEPTED → IN_PROCESS ─────────────────────────────────────────────────
-    # Dipanggil dari update_pengiriman untuk tipe tukar_barang / potong_tagihan
+    # Dipanggil dari create_surat_jalan / terbitkan_invoice untuk tipe tukar_barang / potong_tagihan
     elif status_baru == FkpStatus.IN_PROCESS:
         # Notify submitter — info
         await _buat_notif(db, fkp.submitted_by, fkp_id,
@@ -529,7 +529,7 @@ async def kirim_notifikasi_transisi(
         )
         # Notify submitter
         await _buat_notif(db, fkp.submitted_by, fkp_id,
-            judul=f"FKP Ditolak ❌: {nomor}",
+            judul=f"FKP Ditolak : {nomor}",
             pesan=pesan_tolak,
             tipe=TipeNotifikasi.STATUS_CHANGE,
         )
@@ -748,7 +748,7 @@ async def kirim_notifikasi_qc_paralel(db: AsyncSession, fkp, user: User) -> None
 _NOTIF_TAHAP_PCS = {
     TahapPcs.DALAM_PENGAJUAN: ("FKP Dalam Pengajuan", "sedang dalam pengajuan"),
     TahapPcs.DALAM_PROSES:    ("FKP Dalam Proses", "sedang dalam proses penggantian"),
-    TahapPcs.SELESAI:         ("FKP Selesai ✅", "telah selesai, barang keluhan sudah diganti oleh APSM"),
+    TahapPcs.SELESAI:         ("FKP Selesai", "telah selesai, barang keluhan sudah diganti oleh APSM"),
 }
 
 

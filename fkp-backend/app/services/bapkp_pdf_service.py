@@ -34,6 +34,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.fkp import FkpDocument, TipeDokumen
 from app.services.bapkp_service import build_bapkp_context
+# _macros.html (macro cb) dipakai bersama dari templates/FKP, tidak disalin.
+from app.services.fkp_pdf_service import TEMPLATES_DIR as FKP_TEMPLATES_DIR
 from app.services.pdf_utils import build_jinja_env, load_logo_base64, render_html_to_pdf
 
 TEMPLATES_DIR = Path(__file__).parent.parent / "templates" / "BAPKP"
@@ -41,7 +43,8 @@ TEMPLATE_NAME = "bapkp_template.html"
 
 
 def render_bapkp_html(context: Dict) -> str:
-    env = build_jinja_env(TEMPLATES_DIR)
+    # BAPKP dulu, FKP kedua: template BAPKP memakai {% from "_macros.html" import cb %}
+    env = build_jinja_env([TEMPLATES_DIR, FKP_TEMPLATES_DIR])
     return env.get_template(TEMPLATE_NAME).render(**context)
 
 
@@ -101,7 +104,12 @@ async def generate_bapkp_pdf(
     context = await build_bapkp_context(fkp_id, db, upload_dir=upload_dir)
     context["logo_base64"] = load_logo_base64()
 
+    for it in context["items"]:
+        row = it if isinstance(it, dict) else vars(it)
+        print("DEBUG kondisi:", repr(row.get("kondisi_sample")), repr(row.get("kondisi_lainnya_aktif")), "keys:", list(row.keys()))
+
     pdf_bytes = generate_bapkp_pdf_from_context(context)
+
     nomor_ba = context["ba"]["nomor_ba"]
 
     if simpan_ke_dokumen:

@@ -1,9 +1,10 @@
-<!DOCTYPE html>
+{% from "_macros.html" import cb -%}
+<!doctype html>
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
     <title>
-      BAPKP – {{ ba.nomor_ba if ba and ba.nomor_ba else fkp.nomor_fkp }}
+      BAPKP - {{ ba.nomor_ba if ba and ba.nomor_ba else fkp.nomor_fkp }}
     </title>
     <style>
       * {
@@ -289,12 +290,15 @@
         width: 9pt;
         height: 9pt;
         border: 0.75pt solid #000;
-        text-align: center;
-        font-size: 13pt;
-        line-height: 3pt;
-        text-indent: -2pt;
         margin-right: 5pt;
         vertical-align: middle;
+      }
+
+      .cb.on {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 5.5 4 8 8.5 2' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        background-position: center;
+        background-size: 85% 85%;
+        background-repeat: no-repeat;
       }
 
       .cb-label {
@@ -507,29 +511,28 @@
 
     <div class="intro-block">
       Berdasarkan Formulir Keluhan Pelanggan tanggal
-      <span class="blank"
-        >{{ fkp.tanggal_pengajuan | format_date if fkp.tanggal_pengajuan else
-        '_____________' }}</span
-      >
+      <span class="blank">
+        {{ fkp.tanggal_pengajuan | format_date if fkp.tanggal_pengajuan else
+        '_____________' }}
+      </span>
       dari
-      <span class="blank"
-        >{{ outlet.nama_toko if outlet and outlet.nama_toko else
-        '________________' }}</span
-      >
+      <span class="blank">
+        {{ outlet.nama_toko if outlet and outlet.nama_toko else
+        '________________' }}
+      </span>
       (Distributor
-      <span class="blank"
-        >{{ outlet.distributor_name if outlet and outlet.distributor_name else
-        '________________' }}</span
+      <span class="blank">
+        {{ outlet.distributor_name if outlet and outlet.distributor_name else
+        '________________' }} </span
       >) telah dilakukan pemeriksaan pada Hari
-      <span class="blank"
-        >{{ ba.hari_pemeriksaan if ba and ba.hari_pemeriksaan else '_________'
-        }}</span
-      >
+      <span class="blank">
+        {{ ba.hari_pemeriksaan if ba and ba.hari_pemeriksaan else '_________' }}
+      </span>
       Tanggal
-      <span class="blank"
-        >{{ ba.tanggal_pemeriksaan | format_date if ba and
-        ba.tanggal_pemeriksaan else '_____________' }}</span
-      >
+      <span class="blank">
+        {{ ba.tanggal_pemeriksaan | format_date if ba and ba.tanggal_pemeriksaan
+        else '_____________' }}
+      </span>
       di PT. Sakti Pangan Perkasa dengan hasil pemeriksaan sebagai berikut :
     </div>
 
@@ -600,7 +603,7 @@
             <td class="plbl">Kemasan (Jenis Kemasan)</td>
             <td class="pval">{{ item.jenis_kemasan or '' }}</td>
             <td class="hlbl">Jumlah Produk (Qty)</td>
-            <td class="hval">{{ item.qty }} pcs</td>
+            <td class="hval">{{ item.qty }} {{ item.jenis_kemasan or '' }}</td>
           </tr>
           <tr>
             <td class="plbl">Kode Produksi</td>
@@ -609,9 +612,9 @@
           <tr>
             <td class="plbl">Tanggal Kadaluarsa</td>
             <td class="pval">
-              {{ item.tanggal_kadaluarsa | format_date if
-              item.tanggal_kadaluarsa else (item.expired_date | format_date if
-              item.expired_date else '-') }}
+              {% if item.tanggal_kadaluarsa %} {{ item.tanggal_kadaluarsa |
+              format_date }} {% elif item.expired_date %} {{ item.expired_date |
+              format_date }} {% else %} - {% endif %}
             </td>
             <td class="hlbl">Umur Produk</td>
             <td class="hval">{{ item.umur_produk or '-' }}</td>
@@ -638,29 +641,29 @@
           <tr>
             <td class="plbl">Sample Keluhan</td>
             <td class="pval">
-              {% set sv = item.ada_sample_keluhan %}
-              <span class="cb">{% if sv == 'foto' %}&#10003;{% endif %}</span
-              ><span class="cb-label">Foto Lampiran</span><br />
-              <span class="cb">{% if sv == 'ada' %}&#10003;{% endif %}</span
-              ><span class="cb-label">Ada</span><br />
-              <span class="cb"
-                >{% if sv == 'tidak_ada' %}&#10003;{% endif %}</span
-              ><span class="cb-label">Tidak Ada</span>
+              {% set sv = item.ada_sample_keluhan %} {{ cb(sv == 'foto') }}<span
+                class="cb-label"
+                >Foto Lampiran</span
+              ><br />
+              {{ cb(sv == 'ada') }}<span class="cb-label">Ada</span>
             </td>
             <td class="hlbl">Kondisi Sample</td>
             <td class="hval">
-              {% set kd = item.kondisi_sample | default('') %}
-              <span class="cb">{% if kd == 'utuh' %}&#10003;{% endif %}</span
-              ><span class="cb-label">Utuh</span><br />
-              <span class="cb">{% if kd == 'terbuka' %}&#10003;{% endif %}</span
-              ><span class="cb-label">Terbuka</span><br />
-              <span class="cb"
-                >{% if kd and kd not in ['utuh','terbuka'] %}&#10003;{% endif
-                %}</span
-              ><span class="cb-label"
-                >Lain-lain{% if kd and kd not in ['utuh','terbuka'] %}: {{ kd
-                }}{% endif %}</span
-              >
+              {% set kd = item.kondisi_sample | default('', true) %} {{ cb(kd ==
+              'utuh') }}
+              <span class="cb-label">Utuh</span><br />
+
+              {{ cb(kd == 'terbuka') }}
+              <span class="cb-label">Terbuka</span><br />
+
+              {{ cb(kd == 'kemasan_plastik') }}
+              <span class="cb-label">Kemasan Plastik</span><br />
+
+              {{ cb(kd == 'lainnya' or item.kondisi_lainnya_aktif) }}
+              <span class="cb-label">
+                Lainnya{% if item.kondisi_lainnya_teks %}: {{
+                item.kondisi_lainnya_teks }}{% endif %}
+              </span>
             </td>
           </tr>
           <tr>
@@ -668,14 +671,14 @@
               Foto Produk<br /><span class="muted">(Lihat lampiran)</span>
             </td>
             <td class="pval" colspan="3">
-              {% set ft = item.foto_types | default([]) %}
-              <span class="cb">{% if 'expired' in ft %}&#10003;{% endif %}</span
-              ><span class="cb-label">Foto Expired</span><br />
-              <span class="cb"
-                >{% if 'kode_produksi' in ft %}&#10003;{% endif %}</span
-              ><span class="cb-label">Kode Produksi</span><br />
-              <span class="cb">{% if 'keluhan' in ft %}&#10003;{% endif %}</span
-              ><span class="cb-label">Keluhan / Sample</span>
+              {% set ft = item.foto_types | default([]) %} {{ cb('expired' in
+              ft) }}<span class="cb-label">Foto Expired</span><br />
+              {{ cb('kode_produksi' in ft) }}<span class="cb-label"
+                >Kode Produksi</span
+              ><br />
+              {{ cb('keluhan' in ft) }}<span class="cb-label"
+                >Keluhan / Sample</span
+              >
             </td>
           </tr>
         </table>
@@ -699,6 +702,14 @@
             {{ fkp.catatan_distributor or '-' }}
           </td>
         </tr>
+        <tr>
+          <td class="lbl">Sumber Ketidaksesuaian</td>
+          <td class="val">
+            {% set sumber = ba.sumber_ketidaksesuaian if ba else None %} {% if
+            sumber == 'internal' %} Internal {% elif sumber == 'pelanggan' %}
+            Pelanggan {% else %} - {% endif %}
+          </td>
+        </tr>
       </table>
     </div>
 
@@ -710,45 +721,42 @@
       <table class="tbl-ttd">
         <tr>
           <th>
-            Diajukan Oleh<br /><span
-              style="font-weight: normal; font-size: 6.5pt"
+            Diajukan Oleh<br />
+            <span style="font-weight: normal; font-size: 6.5pt"
               >(Outlet / Distributor)</span
             >
           </th>
           <th>
-            Direview Oleh<br /><span
-              style="font-weight: normal; font-size: 6.5pt"
-              >(APSM)</span
-            >
+            Direview Oleh<br />
+            <span style="font-weight: normal; font-size: 6.5pt">(APSM)</span>
           </th>
           <th>
-            Diketahui Oleh<br /><span
-              style="font-weight: normal; font-size: 6.5pt"
+            Diketahui Oleh<br />
+            <span style="font-weight: normal; font-size: 6.5pt"
               >(Marketing)</span
             >
           </th>
           <th>
-            {% if fkp.approved_by_direktur %} Disetujui Oleh<br /><span
-              style="font-weight: normal; font-size: 6.5pt"
+            Disetujui Oleh<br />
+            {% if fkp.approved_by_direktur %}
+            <span style="font-weight: normal; font-size: 6.5pt"
               >(Direktur)</span
             >
-            {% else %} Disetujui Oleh<br /><span
-              style="font-weight: normal; font-size: 6.5pt"
-              >(MSM)</span
-            >
+            {% else %}
+            <span style="font-weight: normal; font-size: 6.5pt">(MSM)</span>
             {% endif %}
           </th>
         </tr>
-        <tr></tr>
         <tr>
           <td>
             <div class="ttd-space"></div>
             <div class="ttd-name">
-              {% if fkp.approved_by_direktur %} {{ direktur_name if
-              direktur_name else '-' }} {% else %} {{ rsm_final_name if
-              rsm_final_name else '-' }} {% endif %}
+              {{ submitted_by_name if submitted_by_name else '-' }}
             </div>
-            <div class="ttd-date">Tgl: __/__/20__</div>
+            <div class="ttd-date">
+              Tgl: {{ fkp.tanggal_pengajuan | format_date if
+              fkp.tanggal_pengajuan else '__/__/20__' }}
+            </div>
           </td>
           <td>
             <div class="ttd-space"></div>
@@ -765,7 +773,9 @@
           <td>
             <div class="ttd-space"></div>
             <div class="ttd-name">
-              {{ direktur_name if direktur_name else '-' }}
+              {% if fkp.approved_by_direktur %} {{ direktur_name if
+              direktur_name else '-' }} {% else %} {{ rsm_final_name if
+              rsm_final_name else '-' }} {% endif %}
             </div>
             <div class="ttd-date">Tgl: __/__/20__</div>
           </td>

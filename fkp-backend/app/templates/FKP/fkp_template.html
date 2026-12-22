@@ -299,7 +299,7 @@
         font-size: 7.5pt;
         font-weight: bold;
         background: #f3f3f3;
-        width: 25%;
+        /* lebar = 100 / jumlah kolom, diisi inline dari kolom_ttd[].lebar */
       }
 
       .tbl-ttd td {
@@ -307,13 +307,22 @@
         text-align: center;
         vertical-align: top;
         padding: 5pt 6pt;
-        width: 25%;
       }
 
       .ttd-space {
         height: 44pt;
         border-bottom: 0.75pt solid #aaa;
         margin: 0 10pt 4pt 10pt;
+        text-align: center;
+      }
+
+      /* Gambar ttd: transparan, ditampilkan utuh (tanpa terpotong/menggepeng) */
+      .ttd-img {
+        display: block;
+        width: 100%;
+        height: 42pt;
+        object-fit: contain;
+        object-position: center bottom;
       }
 
       .ttd-name {
@@ -323,10 +332,36 @@
         min-height: 9pt;
       }
 
+      /* Hanya pengaju: satu baris instansi di bawah nama terang */
+      .ttd-instansi {
+        font-size: 6.5pt;
+        color: #333;
+        margin-top: 1pt;
+      }
+
       .ttd-date {
         font-size: 7pt;
         color: #333;
         margin-top: 2pt;
+      }
+
+      /* QR verifikasi tanda tangan digital (di bawah tabel ttd) */
+      .tbl-verif {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 6pt;
+        page-break-inside: avoid;
+      }
+      .tbl-verif td { vertical-align: middle; padding: 2pt 4pt; border: 0; }
+      .verif-qr { width: 54pt; }
+      .verif-qr img { width: 50pt; height: 50pt; display: block; }
+      .verif-teks { font-size: 7pt; color: #333; }
+      .verif-teks strong { font-size: 7.5pt; color: #000; }
+      .verif-url {
+        font-size: 5.5pt;
+        color: #555;
+        margin-top: 2pt;
+        word-break: break-all;
       }
 
       /* ─── LAMPIRAN ───────────────────────────── */
@@ -707,72 +742,54 @@
     <div class="section-block-ttd">
       <div class="sec-header">D. &nbsp;Tanda Tangan / Persetujuan</div>
       <table class="tbl-ttd">
+        {# Kolom dinamis (4 jalur RSM / 5 jalur Direktur) dari kolom_ttd; lihat
+        susun_kolom_ttd() di fkp_pdf_service.py. Slot tanpa ttd digital (FKP lama)
+        tetap tampil: nama lama, tanpa gambar, tanggal kosong. #}
         <tr>
-          <th>
-            Diajukan Oleh<br /><span
+          {% for k in kolom_ttd %}
+          <th style="width: {{ k.lebar }}%">
+            {{ k.judul }}<br /><span
               style="font-weight: normal; font-size: 6.5pt"
-              >(Outlet / Distributor)</span
+              >{{ k.kecil }}</span
             >
           </th>
-          <th>
-            Direview Oleh<br /><span
-              style="font-weight: normal; font-size: 6.5pt"
-              >(APSM)</span
-            >
-          </th>
-          <th>
-            Diketahui Oleh<br /><span
-              style="font-weight: normal; font-size: 6.5pt"
-              >(Marketing)</span
-            >
-          </th>
-          <th>
-            {# Kolom ke-4 mengikuti siapa yang benar-benar approve (saling
-            eksklusif) #} {% if fkp.approved_by_direktur %} Disetujui Oleh<br /><span
-              style="font-weight: normal; font-size: 6.5pt"
-              >(Direktur)</span
-            >
-            {% else %} Disetujui Oleh<br /><span
-              style="font-weight: normal; font-size: 6.5pt"
-              >(MSM)</span
-            >
-            {% endif %}
-          </th>
+          {% endfor %}
         </tr>
         <tr>
-          <td>
-            <div class="ttd-space"></div>
-            <div class="ttd-name">
-              {{ submitted_by_name if submitted_by_name else '-' }}
+          {% for k in kolom_ttd %}
+          <td style="width: {{ k.lebar }}%">
+            <div class="ttd-space">
+              {% if k.gambar %}<img
+                class="ttd-img"
+                alt="Tanda tangan {{ k.nama }}"
+                src="data:image/png;base64,{{ k.gambar }}"
+              />{% endif %}
             </div>
+            <div class="ttd-name">{{ k.nama if k.nama else '-' }}</div>
+            {% if k.instansi %}<div class="ttd-instansi">{{ k.instansi }}</div>{% endif %}
             <div class="ttd-date">
-              Tgl: {{ fkp.tanggal_pengajuan | format_date if
-              fkp.tanggal_pengajuan else '__/__/20__' }}
+              Tgl: {{ k.tanggal | format_date if k.tanggal else '____/____/20___' }}
             </div>
           </td>
-          <td>
-            <div class="ttd-space"></div>
-            <div class="ttd-name">{{ apsm_name if apsm_name else '-' }}</div>
-            <div class="ttd-date">Tgl: ____/____/20___</div>
+          {% endfor %}
+        </tr>
+      </table>
+
+      {% if qr_verifikasi_base64 %}
+      <table class="tbl-verif">
+        <tr>
+          <td class="verif-qr">
+            <img src="data:image/png;base64,{{ qr_verifikasi_base64 }}" alt="QR verifikasi tanda tangan digital" />
           </td>
-          <td>
-            <div class="ttd-space"></div>
-            <div class="ttd-name">
-              {{ marketing_name if marketing_name else '-' }}
-            </div>
-            <div class="ttd-date">Tgl: ____/____/20___</div>
-          </td>
-          <td>
-            <div class="ttd-space"></div>
-            <div class="ttd-name">
-              {% if fkp.approved_by_direktur %} {{ direktur_name if
-              direktur_name else '-' }} {% else %} {{ rsm_final_name if
-              rsm_final_name else '-' }} {% endif %}
-            </div>
-            <div class="ttd-date">Tgl: ____/____/20___</div>
+          <td class="verif-teks">
+            <strong>Verifikasi tanda tangan digital</strong><br />
+            Pindai kode QR ini untuk memeriksa keabsahan tanda tangan digital pada formulir
+            ini. Salinan cetak yang sudah diganti formulir terbaru akan terbaca tidak berlaku.
+            <div class="verif-url">{{ url_verifikasi }}</div>
           </td>
         </tr>
       </table>
+      {% endif %}
     </div>
 
     <!-- ═══════════════════════════════════════════════ -->

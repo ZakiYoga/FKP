@@ -1,11 +1,11 @@
 """
 Schema Pydantic untuk modul Sample Shipment.
 
-CATATAN KEAMANAN: `hasil_pemeriksaan` adalah INTERNAL ONLY (keputusan bisnis
-eksplisit — outlet/distributor tidak boleh melihat narasi hasil QC). Field ini
-tetap ada di SampleResponse (dipakai role internal), tapi service layer WAJIB
-menyaringnya jadi None sebelum response dikirim ke role outlet/distributor/
-sc_spv — lihat `sample_service._sanitize_for_external()`.
+CATATAN KEAMANAN: `hasil_uji_id` (hasil uji QC) adalah INTERNAL ONLY (keputusan
+bisnis eksplisit — outlet/distributor tidak boleh melihat narasi hasil QC).
+Field ini tetap ada di SampleResponse (dipakai role internal), tapi service
+layer WAJIB menyaringnya jadi None sebelum response dikirim ke role outlet/
+distributor/sc_spv — lihat `sample_service._sanitize_for_external()`.
 """
 import uuid
 from typing import Optional
@@ -44,14 +44,7 @@ class SampleReceiveRequest(BaseModel):
 
 
 class SampleExamineRequest(BaseModel):
-    hasil_pemeriksaan: str
-
-    @field_validator("hasil_pemeriksaan")
-    @classmethod
-    def wajib_diisi(cls, v):
-        if not v or not v.strip():
-            raise ValueError("hasil_pemeriksaan wajib diisi")
-        return v
+    """Tanpa isi: hasil uji dicatat lewat PATCH /api/fkp/{id}/investigasi-qc."""
 
 
 class SampleCancelRequest(BaseModel):
@@ -92,7 +85,7 @@ class SampleResponse(BaseModel):
     tanggal_mulai_periksa: Optional[datetime] = None
     tanggal_selesai_periksa: Optional[datetime] = None
     # INTERNAL ONLY — disaring ke None oleh service layer untuk role eksternal
-    hasil_pemeriksaan: Optional[str] = None
+    hasil_uji_id: Optional[uuid.UUID] = None
 
     alasan_batal: Optional[str] = None
     dibatalkan_oleh: Optional[uuid.UUID] = None
@@ -117,9 +110,7 @@ class SampleStatusLogResponse(BaseModel):
 # ─── SAMPLE MASUK (list global lintas FKP) ───────────────────────────────────
 #
 # Dipakai halaman "Sample Masuk" (GET /api/samples). Hanya role internal HO
-# (permission sample.view_all), jadi hasil_pemeriksaan boleh ikut dikembalikan.
-# Dibangun eksplisit dari baris hasil join (bukan dari ORM object), maka
-# from_attributes dimatikan.
+# (permission sample.view_all), jadi hasil_uji_id boleh ikut dikembalikan.
 
 class SampleInboxItem(SampleResponse):
     nomor_fkp: str

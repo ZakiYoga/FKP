@@ -315,3 +315,19 @@ async def confirm_delivery_sj(
 
     await db.commit()
     return await _get_sj_or_404(sj_id, fkp_id, db)
+
+async def surat_jalan_sudah_delivered(fkp_id: uuid.UUID, db: AsyncSession) -> bool:
+    from app.models.fkp import SuratJalanStatus
+
+    total = (await db.execute(
+        select(func.count()).select_from(WarehouseSuratJalan)
+        .where(WarehouseSuratJalan.fkp_id == fkp_id)
+    )).scalar_one()
+    if not total:
+        return False
+    belum = (await db.execute(
+        select(func.count()).select_from(WarehouseSuratJalan)
+        .where(WarehouseSuratJalan.fkp_id == fkp_id,
+               WarehouseSuratJalan.status != SuratJalanStatus.DELIVERED)
+    )).scalar_one()
+    return belum == 0

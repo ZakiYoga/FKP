@@ -13,7 +13,6 @@ Termasuk:
   - add_fkp_item
   - update_fkp_item
   - delete_fkp_item
-  - input_surat_jalan
 kode_role sudah tersedia di tiap endpoint lewat Depends(get_kode_role),
 jadi cukup diteruskan ke pemanggilan fungsi.
 
@@ -45,7 +44,7 @@ import uuid
 from decimal import Decimal
 from datetime import date, datetime, timezone, timedelta
 from typing import Optional, List
-from fastapi import APIRouter, Depends, Response, UploadFile, File, Query, HTTPException
+from fastapi import APIRouter, Depends, Request, Response, UploadFile, File, Query, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from app.services.export_service import export_fkp_excel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -62,11 +61,11 @@ from app.schemas.fkp import (
     FkpCreate, FkpUpdate, FkpDetailResponse, FkpListResponse,
     FkpItemCreate, FkpItemUpdate, FkpItemResponse,
     ApsmReviewRequest, AdminHoReviewRequest,
-    RsmApproveRequest, DirekturApproveRequest,
+    RsmApproveRequest, RsmApproveTtdRequest, DirekturApproveRequest, SubmitFkpRequest,
     InvestigasiQcRequest, RejectRequest, RevisionRequest, TeruskanWarehouseRequest,
     PcsTahapRequest,
-    UpdatePengirimanRequest, ResolusiCreate,
-    SuratJalanRequest, AttachmentResponse,
+    ResolusiCreate,
+    AttachmentResponse,
     FkpDocumentCreate, FkpDocumentResponse,
 )
 from app.schemas.berita_acara import (
@@ -77,6 +76,10 @@ from app.schemas.berita_acara import (
 from app.schemas.finance import InvoiceCreateRequest, InvoiceResponse
 
 from app.services import fkp_service, upload_service
+from app.services.signature_service import siapkan_ttd
+from app.services.signature_asset_service import SignatureAssetError
+from app.core.request_id import ambil_request_id
+from app.core.client_ip import get_client_ip_atau_none
 from app.services.permission_service import require_permission
 from app.services.fkp_service import (
     create_fkp, update_fkp, list_fkp, get_fkp_detail,
@@ -84,8 +87,8 @@ from app.services.fkp_service import (
     rsm_approve_investigasi, qc_investigasi,
     rsm_approve_final, qc_catatan_investigasi_paralel,
     admin_ho_request_resolusi_approval, rsm_approve_resolusi,
-    direktur_approve, update_pengiriman, request_revision,
-    reject_fkp, input_surat_jalan, close_fkp,
+    direktur_approve, request_revision,
+    reject_fkp, close_fkp,
     add_fkp_item, update_fkp_item, delete_fkp_item,
     buat_dokumen, hapus_dokumen, 
     list_fkp_penerbitan as _list, validate_fkp_formulir_access
@@ -141,6 +144,7 @@ async def list_fkp_penerbitan(
 )
 async def download_formulir_fkp_pdf(
     fkp_id:    uuid.UUID,
+    request:   Request,
     db:        AsyncSession = Depends(get_db),
     user:      User         = Depends(get_current_user),
     kode_role: str          = Depends(get_kode_role),
@@ -165,14 +169,18 @@ async def download_formulir_fkp_pdf(
     except HTTPException:
         raise
 
+    request_id = ambil_request_id(request)
     try:
         pdf_bytes, nomor_fkp = await generate_fkp_pdf(
             fkp_id=fkp_id,
             db=db,
             upload_dir=settings.UPLOAD_DIR,
+            request_id=request_id,
         )
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except SignatureAssetError as e:
+        raise _galat_aset_ttd(e, request_id)
     except Exception as e:
             traceback.print_exc()  # ← tambah ini, lihat terminal FastAPI
             raise HTTPException(status_code=500, detail=f"Gagal generate PDF: {e}")
@@ -184,6 +192,7 @@ async def download_formulir_fkp_pdf(
         headers={
             "Content-Disposition": f'attachment; filename="Formulir-FKP-{safe_nomor}.pdf"',
             "Content-Length":      str(len(pdf_bytes)),
+            "X-Request-ID":        request_id,
         },
     )
 
@@ -303,6 +312,7 @@ async def edit_fkp(
 )
 async def download_fkp_pdf(
     fkp_id:       uuid.UUID,
+    request:      Request,
     db:           AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     kode_role:    str  = Depends(get_kode_role),
@@ -314,14 +324,18 @@ async def download_fkp_pdf(
     """
     await validate_fkp_formulir_access(fkp_id, current_user, kode_role, db)
 
+    request_id = ambil_request_id(request)
     try:
         pdf_bytes, nomor_fkp = await generate_fkp_pdf(
             fkp_id=fkp_id,
             db=db,
             upload_dir=settings.UPLOAD_DIR,
+            request_id=request_id,
         )
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except SignatureAssetError as e:
+        raise _galat_aset_ttd(e, request_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Gagal generate PDF: {e}")
 
@@ -332,6 +346,7 @@ async def download_fkp_pdf(
         headers={
             "Content-Disposition": f'attachment; filename="FKP-{safe_nomor}.pdf"',
             "Content-Length":      str(len(pdf_bytes)),
+            "X-Request-ID":        request_id,
         },
     )
 
@@ -353,8 +368,9 @@ async def preview_fkp_html(
 
     PERBAIKAN dari versi lama:
     Versi lama memanggil build_fkp_context dengan signature yang salah
-    (fkp_data=dict, outlet_data=dict, dst). Versi ini menggunakan ORM objects
-    langsung sesuai signature aktual fungsi tersebut.
+    (fkp_data=dict, outlet_data=dict, dst). Sejak Tahap 4 endpoint ini memakai
+    bangun_context_fkp() (builder yang sama dengan /formulir-pdf) sehingga pratinjau
+    selalu identik dengan PDF, termasuk kolom tanda tangan digital.
 
     PERBAIKAN KEAMANAN: endpoint ini sebelumnya tidak punya validasi
     kode_role/scope sama sekali (hanya butuh login), dan tetap bisa diakses
@@ -368,63 +384,13 @@ async def preview_fkp_html(
 
     await validate_fkp_formulir_access(fkp_id, current_user, kode_role, db)
 
-    from sqlmodel import select as sql_select
-    from sqlalchemy.orm import selectinload
+    from app.services.fkp_pdf_service import bangun_context_fkp, render_fkp_html
 
-    from app.models.distributor import Distributor
-    from app.models.fkp import FkpAttachment, FkpComplaint, FkpItem
-    from app.models.outlet import Outlet
-    from app.services.fkp_pdf_service import build_fkp_context, render_fkp_html
-    from app.services.pdf_utils import get_user_nama
-
-    r = await db.execute(sql_select(FkpComplaint).where(FkpComplaint.id == fkp_id))
-    fkp = r.scalar_one_or_none()
-    if not fkp:
+    # Satu jalur dengan /formulir-pdf (termasuk kolom ttd digital); tidak ada salinan query.
+    try:
+        context, _ = await bangun_context_fkp(fkp_id, db, settings.UPLOAD_DIR)
+    except ValueError:
         raise HTTPException(status_code=404, detail="FKP tidak ditemukan")
-
-    outlet = None
-    if fkp.outlet_id:
-        ro = await db.execute(sql_select(Outlet).where(Outlet.id == fkp.outlet_id))
-        outlet = ro.scalar_one_or_none()
-
-    distributor = None
-    if fkp.distributor_id:
-        rd = await db.execute(
-            sql_select(Distributor).where(Distributor.id == fkp.distributor_id)
-        )
-        distributor = rd.scalar_one_or_none()
-
-    # selectinload wajib ada agar item.product tidak lazy-load
-    ri = await db.execute(
-        sql_select(FkpItem)
-        .where(FkpItem.fkp_id == fkp_id)
-        .options(selectinload(FkpItem.product))
-        .order_by(FkpItem.created_at)
-    )
-    items = ri.scalars().all()
-
-    ra = await db.execute(
-        sql_select(FkpAttachment).where(FkpAttachment.fkp_id == fkp_id)
-    )
-    attachments = ra.scalars().all()
-
-    submitted_by_name = await get_user_nama(db, fkp.submitted_by)
-    apsm_name         = await get_user_nama(db, fkp.handled_by)
-    marketing_name    = await get_user_nama(db, fkp.approved_by_marketing)
-    direktur_name     = await get_user_nama(db, fkp.approved_by_direktur)
-
-    context = build_fkp_context(
-        fkp               = fkp,
-        outlet            = outlet,
-        distributor       = distributor,
-        items             = list(items),
-        attachments       = list(attachments),
-        submitted_by_name = submitted_by_name,
-        apsm_name         = apsm_name,
-        marketing_name    = marketing_name,
-        direktur_name     = direktur_name,
-        upload_dir        = settings.UPLOAD_DIR,
-    )
     html = render_fkp_html(context)
     return Response(content=html, media_type="text/html")
 
@@ -697,11 +663,42 @@ async def hapus_item(
     return await delete_fkp_item(fkp_id, item_id, user, kode_role, db)
 
 
+def _galat_aset_ttd(exc: SignatureAssetError, request_id: str) -> HTTPException:
+    """
+    Respons untuk PDF yang dibatalkan karena file aset ttd bermasalah: kode STABIL per jenis
+    masalah + request ID. Tanpa path/hash/nama penandatangan (itu hanya ada di log ERROR
+    server yang memuat request_id yang sama).
+    """
+    return HTTPException(
+        status_code=500,
+        detail={"kode": exc.kode, "pesan": exc.pesan_klien, "request_id": request_id},
+        headers={"X-Request-ID": request_id},
+    )
+
+
+async def _ttd_dari_request(request: Request, data, user: User, db: AsyncSession, perlu: bool = True):
+    """
+    Re-auth password + TtdInput untuk aksi yang menandatangani (lihat siapkan_ttd).
+    Password salah -> 403, terkunci -> 429 (+ Retry-After). IP/user-agent dicatat sebagai
+    jejak audit; IP dibaca lewat get_client_ip (TRUSTED_PROXIES / --proxy-headers).
+    """
+    return await siapkan_ttd(
+        db, user,
+        ttd_asset_id=getattr(data, "ttd_asset_id", None),
+        password_konfirmasi=getattr(data, "password_konfirmasi", None),
+        ip_address=get_client_ip_atau_none(request),
+        user_agent=request.headers.get("user-agent"),
+        perlu=perlu,
+    )
+
+
 # ─── TRANSISI STATUS ──────────────────────────────────────────────────────────
 
 @router.post("/{fkp_id}/submit", response_model=FkpDetailResponse)
 async def submit(
     fkp_id:    uuid.UUID,
+    request:   Request,
+    data:      Optional[SubmitFkpRequest] = None,
     db:        AsyncSession = Depends(get_db),
     user:      User = Depends(get_current_user),
     kode_role: str  = Depends(get_kode_role),
@@ -711,25 +708,37 @@ async def submit(
     - semua item pcs → langsung status pcs_ditangani_apsm (ditangani APSM)
     - semua item zak/ball/karton → submitted (lanjut apsm-review → admin-ho-review)
     Campuran pcs + zak/ball/karton ditolak 400 — pisahkan menjadi dua FKP.
+
+    Tanda tangan digital: FKP zak/ball/karton WAJIB mengirim body
+    {ttd_asset_id, password_konfirmasi} (400 bila tidak ada). Password salah → 403,
+    terlalu banyak percobaan → 429. FKP jalur pcs tidak memakai ttd (body boleh kosong).
     """
-    return await submit_fkp(fkp_id, user, kode_role, db)
+    ttd = await _ttd_dari_request(request, data, user, db)
+    return await submit_fkp(fkp_id, user, kode_role, db, ttd=ttd)
 
 
 @router.post("/{fkp_id}/apsm-review", response_model=FkpDetailResponse)
 async def review_apsm(
     fkp_id:    uuid.UUID,
+    request:   Request,
     data:      ApsmReviewRequest,
     db:        AsyncSession = Depends(get_db),
     user:      User = Depends(get_current_user),
     kode_role: str  = Depends(get_kode_role),
 ):
-    """APSM submit review + rekomendasi per item. Status: submitted → apsm_reviewed."""
-    return await apsm_review(fkp_id, data, user, kode_role, db)
+    """
+    APSM submit review + rekomendasi per item. Status: submitted → apsm_reviewed.
+    Wajib ttd_asset_id + password_konfirmasi, kecuali APSM yang juga pengaju FKP ini
+    (sudah menandatangani sebagai pengaju; hanya satu slot).
+    """
+    ttd = await _ttd_dari_request(request, data, user, db)
+    return await apsm_review(fkp_id, data, user, kode_role, db, ttd=ttd)
 
 
 @router.post("/{fkp_id}/admin-ho-review", response_model=FkpDetailResponse)
 async def review_admin_ho(
     fkp_id:    uuid.UUID,
+    request:   Request,
     data:      AdminHoReviewRequest,
     db:        AsyncSession = Depends(get_db),
     user:      User = Depends(get_current_user),
@@ -742,8 +751,10 @@ async def review_admin_ho(
       - total ≤ BATAS_QTY_DIREKTUR → rsm_approval_final (jalur approval RSM)
       - total > BATAS_QTY_DIREKTUR → rsm_approval_investigasi (jalur approval Direktur)
     Aksi murni "teruskan ke RSM" (hanya catatan_admin level FKP).
+    Wajib ttd_asset_id + password_konfirmasi (Admin HO menandatangani saat meneruskan).
     """
-    return await admin_ho_review(fkp_id, data, user, kode_role, db)
+    ttd = await _ttd_dari_request(request, data, user, db)
+    return await admin_ho_review(fkp_id, data, user, kode_role, db, ttd=ttd)
 
 
 @router.post("/{fkp_id}/rsm-approve-investigasi", response_model=FkpDetailResponse)
@@ -773,7 +784,8 @@ async def investigasi_qc(
 @router.post("/{fkp_id}/rsm-approve-final", response_model=FkpDetailResponse)
 async def rsm_approve_final_endpoint(
     fkp_id:    uuid.UUID,
-    data:      RsmApproveRequest,
+    request:   Request,
+    data:      RsmApproveTtdRequest,
     db:        AsyncSession = Depends(get_db),
     user:      User = Depends(get_current_user),
     kode_role: str  = Depends(get_kode_role),
@@ -789,8 +801,12 @@ async def rsm_approve_final_endpoint(
 
     Hanya valid untuk FKP dengan total qty klaim ≤ BATAS_QTY_DIREKTUR
     (ditentukan admin_ho_review()).
+
+    Saat disetujui WAJIB ttd_asset_id + password_konfirmasi; saat menolak keduanya
+    diabaikan (tidak ada ttd, password tidak diverifikasi).
     """
-    return await rsm_approve_final(fkp_id, data, user, kode_role, db)
+    ttd = await _ttd_dari_request(request, data, user, db, perlu=data.disetujui)
+    return await rsm_approve_final(fkp_id, data, user, kode_role, db, ttd=ttd)
 
 
 @router.post("/{fkp_id}/qc-catatan-paralel", response_model=FkpDetailResponse)
@@ -828,7 +844,8 @@ async def request_resolusi_approval(
 @router.post("/{fkp_id}/rsm-approve-resolusi", response_model=FkpDetailResponse)
 async def rsm_approve_res(
     fkp_id:    uuid.UUID,
-    data:      RsmApproveRequest,
+    request:   Request,
+    data:      RsmApproveTtdRequest,
     db:        AsyncSession = Depends(get_db),
     user:      User = Depends(get_current_user),
     kode_role: str  = Depends(get_kode_role),
@@ -837,35 +854,29 @@ async def rsm_approve_res(
     Jalur approval Direktur. RSM approve/tolak resolusi. Approve →
     direktur_approval SELALU (Direktur wajib untuk semua tipe_resolusi:
     tukar_barang dan potong_tagihan). Tolak → rejected (catatan wajib).
+    Saat disetujui WAJIB ttd_asset_id + password_konfirmasi (ttd RSM jalur Direktur
+    ada di sini, bukan di rsm-approve-investigasi); saat menolak diabaikan.
     """
-    return await rsm_approve_resolusi(fkp_id, data, user, kode_role, db)
+    ttd = await _ttd_dari_request(request, data, user, db, perlu=data.disetujui)
+    return await rsm_approve_resolusi(fkp_id, data, user, kode_role, db, ttd=ttd)
 
 
 @router.post("/{fkp_id}/direktur-approve", response_model=FkpDetailResponse)
 async def approve_direktur(
     fkp_id:    uuid.UUID,
+    request:   Request,
     data:      DirekturApproveRequest,
     db:        AsyncSession = Depends(get_db),
     user:      User = Depends(get_current_user),
     kode_role: str  = Depends(get_kode_role),
 ):
-    """Direktur approve/tolak FKP. Approve → accepted. Tolak → rejected."""
-    return await direktur_approve(fkp_id, data, user, kode_role, db)
-
-
-@router.post("/{fkp_id}/update-pengiriman", response_model=FkpDetailResponse)
-async def proses_pengiriman(
-    fkp_id:    uuid.UUID,
-    data:      UpdatePengirimanRequest,
-    db:        AsyncSession = Depends(get_db),
-    user:      User = Depends(get_current_user),
-    kode_role: str  = Depends(get_kode_role),
-):
     """
-    DEPRECATED — gunakan POST /resolusi saat status 'accepted'.
-    Endpoint ini masih aktif untuk backward compatibility.
+    Direktur approve/tolak FKP. Approve → accepted. Tolak → rejected.
+    Saat disetujui WAJIB ttd_asset_id + password_konfirmasi; saat menolak diabaikan.
     """
-    return await update_pengiriman(fkp_id, data, user, kode_role, db)
+    ttd = await _ttd_dari_request(request, data, user, db, perlu=data.disetujui)
+    return await direktur_approve(fkp_id, data, user, kode_role, db, ttd=ttd)
+
 
 
 @router.post("/{fkp_id}/close", response_model=FkpDetailResponse)
@@ -965,21 +976,6 @@ async def buat_resolusi(
     return await fkp_service.buat_resolusi(fkp_id, data, user, kode_role, db)
 
 
-@router.patch("/{fkp_id}/surat-jalan", response_model=FkpDetailResponse)
-async def update_surat_jalan(
-    fkp_id:    uuid.UUID,
-    data:      SuratJalanRequest,
-    db:        AsyncSession = Depends(get_db),
-    user:      User = Depends(get_current_user),
-    kode_role: str  = Depends(get_kode_role),
-):
-    """Input/update nomor surat jalan untuk resolusi tukar_barang."""
-    # PERBAIKAN RBAC: kode_role sekarang diteruskan — sebelumnya gap keamanan
-    # (input_surat_jalan tidak menerima/mengecek role sama sekali, sehingga
-    # role apapun bisa mengubah nomor surat jalan).
-    return await input_surat_jalan(fkp_id, data.nomor_surat_jalan, user, kode_role, db)
-
-
 # ─── UPLOAD ATTACHMENT ────────────────────────────────────────────────────────
 
 @router.post("/{fkp_id}/attachments", response_model=AttachmentResponse, status_code=201)
@@ -1061,7 +1057,7 @@ async def download_attachment(
     # listing (lihat fkp_service._filter_internal_documents()).
     if (
         attachment.tipe_dokumen == TipeDokumen.HASIL_PEMERIKSAAN_QC
-        and kode_role in ("outlet", "distributor", "sc_spv")
+        and kode_role in fkp_service.ROLE_HASIL_QC_HIDDEN
     ):
         raise HTTPException(
             status_code=403,
@@ -1135,6 +1131,11 @@ async def download_invoice_pdf(
     )
     doc = r.scalar_one_or_none()
     if not doc:
+        raise HTTPException(status_code=404, detail="Invoice tidak ditemukan.")
+    if (
+        doc.tipe_dokumen == TipeDokumen.BA_PEMERIKSAAN
+        and kode_role in fkp_service.ROLE_BA_PEMERIKSAAN_HIDDEN
+    ):
         raise HTTPException(status_code=404, detail="Invoice tidak ditemukan.")
 
     prefix = "/uploads/"

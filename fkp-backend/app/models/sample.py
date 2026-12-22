@@ -2,13 +2,14 @@ import uuid
 from typing import TYPE_CHECKING, Optional, List
 from datetime import datetime, date, timezone
 from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import DateTime, Column
+from sqlalchemy import DateTime, Column, ForeignKey, Uuid
 
 from app.models.fkp import SampleStatus
 
 if TYPE_CHECKING:
     from app.models.user import User
     from app.models.fkp import FkpComplaint, FkpItem, FkpAttachment
+    from app.models.investigasi_qc import FkpInvestigasiHasilUji
 
 
 # ─── SAMPLE SHIPMENT (tracking sample fisik ke QC) ────────────────────────────
@@ -69,8 +70,6 @@ class SampleShipment(SQLModel, table=True):
     )
     catatan_warehouse: Optional[str] = Field(default=None)
 
-    # ── QC — hasil_pemeriksaan bersifat INTERNAL ONLY, jangan pernah
-    # diekspos di response schema yang bisa dibaca role outlet/distributor.
     diperiksa_oleh: Optional[uuid.UUID] = Field(
         default=None, foreign_key="users.id"
     )
@@ -80,7 +79,16 @@ class SampleShipment(SQLModel, table=True):
     tanggal_selesai_periksa: Optional[datetime] = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
     )
-    hasil_pemeriksaan: Optional[str] = Field(default=None)
+
+    hasil_uji_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            Uuid,
+            ForeignKey("fkp_investigasi_hasil_uji.id", name="fk_sample_shipments_hasil_uji_id"),
+            nullable=True,
+            index=True,
+        ),
+    )
 
     # ── Cancellation ───────────────────────────────────────────────────────
     alasan_batal: Optional[str] = Field(default=None)
@@ -121,6 +129,7 @@ class SampleShipment(SQLModel, table=True):
     )
     status_logs: List["SampleStatusLog"] = Relationship(back_populates="sample")
     documents: List["FkpAttachment"] = Relationship(back_populates="sample_shipment")
+    hasil_uji: Optional["FkpInvestigasiHasilUji"] = Relationship(back_populates="sample_shipments")
 
 
 # ─── SAMPLE STATUS LOGS (audit trail terpisah dari fkp_status_logs) ──────────

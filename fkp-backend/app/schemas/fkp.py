@@ -2,7 +2,7 @@ import uuid
 from typing import Optional, List, Any, Literal
 from datetime import datetime, date
 from decimal import Decimal
-from pydantic import BaseModel, Field, field_validator, model_validator, computed_field
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator, computed_field
 from app.utils.durasi import hitung_durasi_detik, format_durasi
 
 from app.models.fkp import (
@@ -372,9 +372,48 @@ class FkpUpdate(BaseModel):
     catatan_distributor: Optional[str] = None
     lokasi_pembelian: Optional[str] = None
 
+    # ─── TANDA TANGAN DIGITAL (Tahap 3) ──────────────────────────────────────────
+
+class TtdKonfirmasiMixin(BaseModel):
+    """
+    Pilihan ttd + re-auth password untuk aksi yang menandatangani FKP.
+
+    Kedua field opsional di tingkat skema TETAPI harus dikirim berpasangan (422 bila
+    hanya salah satu). Kewajiban mengirimnya ditegakkan di service
+    (signature_service.tanda_tangani_slot, bila SIGNATURE_REQUIRED=True) karena
+    bergantung pada konteks: menolak, jalur pcs, dan APSM pengaju=reviewer tidak
+    menandatangani sehingga tidak butuh keduanya.
+
+    password_konfirmasi bertipe SecretStr agar tidak ikut tercetak pada respons 422
+    (FastAPI menyertakan `input`) maupun log.
+    """
+    ttd_asset_id: Optional[uuid.UUID] = Field(
+        default=None, description="ID aset ttd milik sendiri (GET /api/signature-assets/me)."
+    )
+    password_konfirmasi: Optional[SecretStr] = Field(
+        default=None, max_length=256, description="Password akun sendiri (re-auth)."
+    )
+
+    @model_validator(mode="after")
+    def _ttd_dan_password_berpasangan(self):
+        ada_ttd = self.ttd_asset_id is not None
+        ada_pw = bool(self.password_konfirmasi and self.password_konfirmasi.get_secret_value())
+        if ada_ttd != ada_pw:
+            raise ValueError("ttd_asset_id dan password_konfirmasi harus dikirim bersamaan.")
+        return self
+
+
+class SubmitFkpRequest(TtdKonfirmasiMixin):
+    """
+    Body opsional POST /{fkp_id}/submit. Wajib berisi ttd_asset_id + password_konfirmasi
+    untuk FKP zak/ball/karton; FKP jalur pcs tidak memakai tanda tangan.
+    """
+    pass
+
+
     # ─── REVIEW SCHEMAS ───────────────────────────────────────────────────────────
 
-class ApsmReviewRequest(BaseModel):
+class ApsmReviewRequest(TtdKonfirmasiMixin):
     """APSM submit review keseluruhan FKP + rekomendasi per item."""
     catatan_apsm: Optional[str] = None
     item_reviews: Optional[List[ItemApsmReview]] = None
@@ -396,7 +435,7 @@ class ApsmReviewRequest(BaseModel):
         }
 
 
-class AdminHoReviewRequest(BaseModel):
+class AdminHoReviewRequest(TtdKonfirmasiMixin):
     """
     Admin HO meneruskan FKP ke MSM (dari apsm_reviewed). Tujuan status
     ditentukan otomatis di admin_ho_review() dari total qty klaim saat
@@ -429,7 +468,17 @@ class RsmApproveRequest(BaseModel):
         }
 
 
-class DirekturApproveRequest(BaseModel):
+class RsmApproveTtdRequest(RsmApproveRequest, TtdKonfirmasiMixin):
+    """
+    RsmApproveRequest + ttd/password, khusus rsm-approve-final dan rsm-approve-resolusi
+    (RSM menandatangani saat menyetujui). rsm-approve-investigasi tetap memakai
+    RsmApproveRequest: di tahap itu RSM tidak menandatangani. Field ttd/password
+    diabaikan saat disetujui=False.
+    """
+    pass
+
+
+class DirekturApproveRequest(TtdKonfirmasiMixin):
     disetujui: bool
     catatan: Optional[str] = None
 
@@ -504,30 +553,6 @@ class RevisionRequest(BaseModel):
         json_schema_extra = {"example": {"catatan": "Mohon lengkapi foto kemasan."}}
 
 
-# ─── UPDATE PENGIRIMAN / PROSES RESOLUSI ──────────────────────────────────────
-
-class UpdatePengirimanRequest(BaseModel):
-    """
-    DEPRECATED — dipakai stub update_pengiriman() yang meneruskan ke
-    buat_resolusi(). Progres pengiriman tukar_barang sekarang lewat modul
-    Warehouse Surat Jalan; potong_tagihan lewat terbitkan_invoice().
-    """
-    resi_pengiriman: Optional[str] = None
-    ekspedisi: Optional[str] = None
-    nomor_surat_jalan: Optional[str] = None
-    catatan: Optional[str] = None
-
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "resi_pengiriman": "JNE-20250423-001",
-                "ekspedisi": "JNE",
-                "nomor_surat_jalan": "SJ-2025-0042",
-                "catatan": "Barang sudah di-pickup ekspedisi."
-            }
-        }
-
-
 # ─── RESOLUSI ─────────────────────────────────────────────────────────────────
 
 class ResolusiCreate(BaseModel):
@@ -596,14 +621,6 @@ class ResolusiCreate(BaseModel):
         if v is not None and not (1 <= v <= 100):
             raise ValueError("persentase_kompensasi_disetujui harus antara 1 dan 100")
         return v
-
-
-class SuratJalanRequest(BaseModel):
-    """Admin/HO mengisi nomor surat jalan (untuk resolusi tukar_barang)."""
-    nomor_surat_jalan: str
-
-    class Config:
-        json_schema_extra = {"example": {"nomor_surat_jalan": "SJ-2025-0042"}}
 
 
 # ─── RESPONSE ─────────────────────────────────────────────────────────────────

@@ -5,7 +5,7 @@ Dipasang di main.py dengan prefix="/api/fkp", sehingga path lengkapnya
 persis sesuai §10.1 dokumen rencana: /api/fkp/{fkp_id}/samples/...
 """
 import uuid
-from fastapi import APIRouter, Depends, UploadFile, File, Form
+from fastapi import APIRouter, Body, Depends, UploadFile, File, Form
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -103,12 +103,14 @@ async def start_review(
 async def examine_sample(
     fkp_id: uuid.UUID,
     sample_id: uuid.UUID,
-    data: SampleExamineRequest,
+    data: SampleExamineRequest = Body(default_factory=SampleExamineRequest),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     kode_role: str = Depends(get_kode_role),
 ):
-    return await sample_service.examine_sample(fkp_id, sample_id, data, user, kode_role, db)
+    return await sample_service.examine_sample(
+        fkp_id, sample_id, data, user, kode_role, db
+    )
 
 
 @router.post("/{fkp_id}/samples/{sample_id}/cancel", response_model=SampleResponse)
@@ -196,11 +198,13 @@ async def delete_sample_document(
     from app.services.authz_helpers import is_superadmin
 
     r = await db.execute(
-        select(FkpAttachment).where(
-            FkpAttachment.id == attachment_id,
-            FkpAttachment.sample_shipment_id == sample_id,
-        )
-    )
+         select(FkpAttachment).where(
+             FkpAttachment.id == attachment_id,
+             FkpAttachment.fkp_id == fkp_id,
+             FkpAttachment.sample_shipment_id == sample_id,
+         )
+     )
+    
     attachment = r.scalar_one_or_none()
     if not attachment:
         raise HTTPException(status_code=404, detail="Dokumen tidak ditemukan.")
@@ -210,20 +214,17 @@ async def delete_sample_document(
     if not (is_owner or is_admin_ho or await is_superadmin(user, db)):
         raise HTTPException(status_code=403, detail="Tidak bisa menghapus dokumen milik orang lain.")
 
-    # [FIX] TIDAK delegasi ke upload_service.delete_attachment() — fungsi itu
-    # hanya mengizinkan uploader ATAU superadmin (tidak tahu soal admin_ho).
-    # Karena otorisasi di atas sudah benar (uploader/admin_ho/superadmin
-    # sesuai §10.1 dokumen), penghapusan file dilakukan langsung di sini.
-    import os
-    from app.core.config import settings
+    # Otorisasi sudah dicek di atas (uploader / admin_ho / superadmin, sesuai §10.1).
+    # Sengaja TIDAK memakai upload_service.delete_attachment(): fungsi itu hanya
+    # mengizinkan uploader atau superadmin dan tidak mengenal admin_ho.
+    #
+    # Urutan: hapus record DB dulu, commit, baru hapus file fisik. Dengan begitu
+    # kegagalan filesystem tidak bisa meninggalkan record yang menunjuk ke file
+    # hilang (paling buruk hanya file yatim), dan tidak memicu 500.
+    from app.services.upload_service import hapus_file_fisik
 
-    prefix = "/uploads/"
-    if attachment.url.startswith(prefix):
-        relative_path = attachment.url[len(prefix):]
-        file_path = os.path.join(settings.UPLOAD_DIR, relative_path)
-        if os.path.exists(file_path):
-            os.remove(file_path)
-
+    att_id, att_url = attachment.id, attachment.url
     await db.delete(attachment)
     await db.commit()
+    hapus_file_fisik(att_id, att_url)   # setelah commit; tidak pernah memicu 500
     return {"detail": "Dokumen berhasil dihapus."}

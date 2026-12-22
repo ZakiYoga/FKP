@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Verifikasi Tanda Tangan Digital FKP</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+           background: #f4f5f7; color: #1f2937; line-height: 1.45; }
+    main { max-width: 640px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 16px; margin: 8px 0 14px; color: #374151; letter-spacing: .2px; }
+    .kartu { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px;
+             margin-bottom: 12px; }
+    .nomor { font-size: 13px; color: #6b7280; }
+    .nomor strong { display: block; font-size: 18px; color: #111827; margin-top: 2px;
+                    overflow-wrap: anywhere; }
+    .status { border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; border: 1px solid; }
+    .status h2 { margin: 0 0 4px; font-size: 17px; }
+    .status p { margin: 0; font-size: 14px; }
+    .st-sah { background: #ecfdf5; border-color: #6ee7b7; color: #065f46; }
+    .st-digantikan { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+    .st-data_diubah, .st-tidak_valid { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { padding: 10px 0; border-top: 1px solid #f0f1f3; }
+    li:first-child { border-top: 0; }
+    .peran { font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: .5px; }
+    .nama { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+    .instansi, .waktu { font-size: 13px; color: #4b5563; overflow-wrap: anywhere; }
+    .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px;
+             border-radius: 999px; margin-top: 4px; }
+    .b-sah { background: #d1fae5; color: #065f46; }
+    .b-digantikan { background: #fef3c7; color: #92400e; }
+    .b-data_diubah, .b-tidak_valid { background: #fee2e2; color: #991b1b; }
+    .catatan { font-size: 12px; color: #6b7280; margin-top: 8px; }
+    h3 { margin: 0 0 6px; font-size: 14px; color: #374151; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Verifikasi Tanda Tangan Digital · Formulir Keluhan Pelanggan</h1>
+
+  <div class="kartu nomor">Nomor FKP<strong>{{ hasil.nomor_fkp }}</strong></div>
+
+  <div class="status st-{{ hasil.status }}" role="status">
+    <h2>{{ label_status[hasil.status] }}</h2>
+    <p>{{ hasil.pesan }}</p>
+  </div>
+
+  <div class="kartu">
+    <h3>Tanda tangan yang dipindai</h3>
+    <span class="peran">{{ hasil.tanda_tangan_dipindai.peran }}</span><br />
+    <span class="badge b-{{ hasil.tanda_tangan_dipindai.status }}">{{ label_status[hasil.tanda_tangan_dipindai.status] }}</span>
+  </div>
+
+  <div class="kartu">
+    <h3>Penandatangan formulir saat ini</h3>
+    {% if hasil.penandatangan %}
+    <ul>
+      {% for p in hasil.penandatangan %}
+      <li>
+        <div class="peran">{{ p.peran }}</div>
+        <div class="nama">{{ p.nama_terang }}</div>
+        {% if p.instansi %}<div class="instansi">{{ p.instansi }}</div>{% endif %}
+        <div class="waktu">{{ p.ditandatangani_pada | waktu_wib }}</div>
+        <span class="badge b-{{ p.status }}">{{ label_status[p.status] }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="instansi">Belum ada tanda tangan yang berlaku pada formulir ini.</p>
+    {% endif %}
+  </div>
+
+  <p class="catatan">
+    Diperiksa pada {{ hasil.diperiksa_pada | waktu_wib }}. Halaman ini hanya menampilkan ringkasan
+    keabsahan tanda tangan digital dan tidak memuat isi formulir.
+  </p>
+</main>
+</body>
+</html>

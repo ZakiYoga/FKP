@@ -20,7 +20,10 @@ from typing import List, Optional
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
-
+from sqlmodel import select
+from app.models.investigasi_qc import (
+    FkpInvestigasiHasilUji, FkpInvestigasiQc, FkpInvestigasiQcItem,
+)
 from app.models.fkp import (
     FkpComplaint, FkpItem, FkpStatus, FkpStatusLog,
     MetodePenangananFisik, TipeResolusi,
@@ -28,6 +31,7 @@ from app.models.fkp import (
 from app.models.sample import SampleShipment, SampleStatus
 from app.models.warehouse import WarehouseSuratJalan
 from app.services.fkp_service import list_fkp
+from app.services.investigasi_qc_service import ROLES_LIHAT_INVESTIGASI, ringkas_hasil_uji
 
 _WIB = timezone(timedelta(hours=7))
 
@@ -54,8 +58,8 @@ _HEADERS = [
     "Metode Penanganan Fisik", "Nilai Cashback", "Catatan Resolusi",
     "Tanggal Submitted", "Tanggal Accepted", "Tanggal In Process", "Tanggal Closed",
     "Durasi FKP Masuk -> Acc RSM/MSM", "Durasi Investigasi (QC) -> Kembali ke Admin HO",
-    "Nomor Resi Sample", "Status Sample", "Tanggal Kirim Sample",
-    "Tanggal Diterima Warehouse", "Hasil Pemeriksaan QC",
+    "Nomor Resi Sample", "Status Sample", "Hasil Pemeriksaan QC", "Tanggal Kirim Sample",
+    "Tanggal Diterima Warehouse",
     "Status Pengiriman Barang Pengganti",
 ]
 
@@ -218,7 +222,8 @@ def _jalur_fkp(fkp: FkpComplaint, logs: List[FkpStatusLog]) -> Optional[str]:
     return _JALUR_DB_KE_KPI.get(getattr(fkp, "jalur", None)) or deteksi_jalur(logs)
 
 
-def build_rows(complaints: List[FkpComplaint]) -> List[list]:
+def build_rows(complaints: List[FkpComplaint], hasil_uji_by_item: Optional[dict] = None) -> List[list]:
+    hasil_uji_by_item = hasil_uji_by_item or {}
     rows: List[list] = []
 
     for fkp in complaints:
@@ -266,19 +271,20 @@ def build_rows(complaints: List[FkpComplaint]) -> List[list]:
         if not items:
             rows.append(
                 identitas + ["-", None, None, "-"] + resolusi_kolom + tanggal_proses + kpi
-                + ["-", "-", None, None, ""] + [status_sj]
+                + ["-", "-", "", None, None] + [status_sj]
             )
             continue
 
         for item in items:
             nama_produk = item.product.nama_produk if item.product else "-"
             item_kolom = [nama_produk, item.qty, item.qty_disetujui, item.status_item]
+            hasil_ringkas = ringkas_hasil_uji(hasil_uji_by_item.get(item.id))
 
             samples = [s for s in (fkp.sample_shipments or []) if s.fkp_item_id == item.id]
             if not samples:
                 rows.append(
                     identitas + item_kolom + resolusi_kolom + tanggal_proses + kpi
-                    + ["-", "-", None, None, ""] + [status_sj]
+                    + ["-", "-", hasil_ringkas, None, None] + [status_sj]
                 )
                 continue
 
@@ -286,9 +292,9 @@ def build_rows(complaints: List[FkpComplaint]) -> List[list]:
                 sample_kolom = [
                     sample.nomor_resi or "-",
                     SampleStatus.LABELS.get(sample.status, sample.status),
+                    hasil_ringkas,
                     sample.tanggal_kirim,
                     _to_wib(sample.tanggal_diterima),
-                    sample.hasil_pemeriksaan or "",
                 ]
                 rows.append(
                     identitas + item_kolom + resolusi_kolom + tanggal_proses + kpi
@@ -315,7 +321,7 @@ def build_workbook(rows: List[list]) -> io.BytesIO:
         cell.alignment = Alignment(vertical="center")
     ws.freeze_panes = "A2"
 
-    # Kolom yang butuh wrap_text karena isinya bisa panjang (catatan/hasil QC).
+    # Kolom yang butuh wrap_text karena isinya bisa panjang (catatan resolusi).
     wrap_cols = {_HEADERS.index("Catatan Resolusi") + 1, _HEADERS.index("Hasil Pemeriksaan QC") + 1}
     cashback_col = _HEADERS.index("Nilai Cashback") + 1
 
@@ -372,5 +378,19 @@ async def export_fkp_excel(
         tanggal_dari=tanggal_dari, tanggal_sampai=tanggal_sampai,
         eager_full=True,
     )
-    rows = build_rows(complaints)
+
+    hasil_map: dict = {}
+    if complaints and kode_role in ROLES_LIHAT_INVESTIGASI:
+        ids = [c.id for c in complaints]
+        for i in range(0, len(ids), 1000):   # batasi parameter IN
+            r = await db.execute(
+                select(FkpInvestigasiQcItem.fkp_item_id, FkpInvestigasiHasilUji)
+                .join(FkpInvestigasiHasilUji, FkpInvestigasiHasilUji.item_id == FkpInvestigasiQcItem.id)
+                .join(FkpInvestigasiQc, FkpInvestigasiQc.id == FkpInvestigasiQcItem.investigasi_id)
+                .where(FkpInvestigasiQc.fkp_id.in_(ids[i:i + 1000]))
+            )
+            hasil_map.update({fkp_item_id: hu for fkp_item_id, hu in r.all()})
+
+    rows = build_rows(complaints, hasil_map)
+    assert all(len(r) == len(_HEADERS) for r in rows)
     return build_workbook(rows)

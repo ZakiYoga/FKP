@@ -18,8 +18,10 @@ from typing import List, Optional
 
 from fastapi import HTTPException
 from sqlmodel import select, func
+from sqlalchemy.orm import selectinload
 from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
 
 from app.models.distributor import Distributor
 from app.models.fkp import FkpAttachment, FkpComplaint, FkpItem, FkpStatus, SampleStatus
@@ -27,10 +29,12 @@ from app.models.outlet import Outlet
 from app.models.product import ProductCatalog
 from app.models.sample import SampleShipment, SampleStatusLog
 from app.models.user import User
+from app.models.investigasi_qc import FkpInvestigasiQcItem
 from app.schemas.sample import SampleInboxItem, SampleResponse
 from app.services.permission_service import require_permission
 from app.services.fkp_service import _get_or_404, _check_ownership, OWNERSHIP_SCOPED_ROLES
 from app.services.notification_service import _buat_notif, _get_users_by_role, notify_roles, notify_user, TipeNotifikasi
+from app.services.investigasi_qc_service import ROLES_LIHAT_INVESTIGASI, get_or_create_hasil_uji
 
 
 ALLOWED_FKP_STATUS_FOR_SAMPLE = [
@@ -68,26 +72,16 @@ async def _log_transisi(db, sample_id, fkp_id, status_lama, status_baru, changed
     ))
 
 
-def _sanitize_for_external(sample: SampleShipment, kode_role: str) -> SampleShipment:
-    """
-    [KEPUTUSAN BISNIS] hasil_pemeriksaan HANYA untuk role internal. Untuk
-    outlet/distributor/sc_spv, field ini disaring jadi None sebelum
-    diserialisasi ke response — bukan cuma disembunyikan di frontend, karena
-    payload API tidak boleh membawa data itu sama sekali ke luar sistem
-    internal.
-    """
-    if kode_role in ("outlet", "distributor", "sc_spv"):
-        sample.hasil_pemeriksaan = None
-    return sample
+def sanitize_sample(sample: SampleShipment, kode_role: str) -> SampleResponse:
+    """hasil_uji_id hanya untuk role yang boleh melihat investigasi. Memakai salinan schema,
+    bukan mutasi objek ORM, supaya tidak ikut tertulis ke DB pada commit berikutnya."""
+    resp = SampleResponse.model_validate(sample)
+    if kode_role not in ROLES_LIHAT_INVESTIGASI:
+        resp = resp.model_copy(update={"hasil_uji_id": None})
+    return resp
 
 
 async def all_samples_examined_or_cancelled(fkp_id: uuid.UUID, db: AsyncSession) -> bool:
-    """
-    True jika TIDAK ADA sample aktif (non-terminal) tersisa untuk FKP ini.
-    Dipakai sebagai:
-      1. Side-effect notifikasi di examine_sample() (bagian bawah file ini)
-      2. Gate qc_investigasi() di fkp_service.py — Phase 4
-    """
     r = await db.execute(
         select(func.count(SampleShipment.id)).where(
             SampleShipment.fkp_id == fkp_id,
@@ -128,11 +122,45 @@ async def create_sample_shipment(
             ),
         )
 
+
+    # with_for_update: kunci baris item supaya dua pendaftaran bersamaan tidak
+    # sama-sama lolos cek kuota.
     r_item = await db.execute(
-        select(FkpItem).where(FkpItem.id == data.fkp_item_id, FkpItem.fkp_id == fkp_id)
+        select(FkpItem)
+        .where(FkpItem.id == data.fkp_item_id, FkpItem.fkp_id == fkp_id)
+        .with_for_update()
     )
-    if not r_item.scalar_one_or_none():
+    item = r_item.scalar_one_or_none()
+    if not item:
         raise HTTPException(status_code=404, detail="Item tidak ditemukan atau tidak termasuk dalam FKP ini.")
+
+    # Kuota: total qty sample AKTIF (bukan cancelled) untuk item ini tidak boleh
+    # melebihi item.qty. Sama dengan sisaKuota() di FE.
+    terpakai = (await db.execute(
+        select(func.coalesce(func.sum(SampleShipment.qty_sample), 0)).where(
+            SampleShipment.fkp_item_id == data.fkp_item_id,
+            SampleShipment.status != "cancelled",
+        )
+    )).scalar_one()
+    sisa = item.qty - terpakai
+    if data.qty_sample > sisa:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Qty sample ({data.qty_sample}) melebihi sisa qty item ini ({max(sisa, 0)}).",
+        )
+
+    # Tautkan ke hasil uji yang SUDAH ada (read-only, tidak membuat baris baru).
+    # Kalau QC belum mengisi investigasi untuk item ini, tetap None; examine_sample()
+    # yang menautkannya nanti. Sengaja TIDAK memakai get_or_create_hasil_uji():
+    # pengirim sample (outlet/distributor/dst.) tidak boleh memicu pembuatan
+    # data investigasi QC sebagai efek samping pendaftaran sample.
+    r_qc_item = await db.execute(
+        select(FkpInvestigasiQcItem)
+        .where(FkpInvestigasiQcItem.fkp_item_id == data.fkp_item_id)
+        .options(selectinload(FkpInvestigasiQcItem.hasil_uji))
+    )
+    qc_item = r_qc_item.scalars().first()
+    hasil_uji_id = qc_item.hasil_uji.id if qc_item and qc_item.hasil_uji else None
 
     sample = SampleShipment(
         fkp_id=fkp_id,
@@ -143,6 +171,7 @@ async def create_sample_shipment(
         tanggal_kirim=data.tanggal_kirim,
         catatan_pengirim=data.catatan_pengirim,
         qty_sample=data.qty_sample,
+        hasil_uji_id=hasil_uji_id,
     )
     db.add(sample)
     await db.flush()  # butuh sample.id untuk log
@@ -176,8 +205,9 @@ async def list_samples_by_fkp(
         .where(SampleShipment.fkp_id == fkp_id)
         .order_by(SampleShipment.created_at.desc())
     )
+
     samples = r.scalars().all()
-    return [_sanitize_for_external(s, kode_role) for s in samples]
+    return [sanitize_sample(s, kode_role) for s in samples]
 
 
 async def get_sample_detail(
@@ -187,7 +217,7 @@ async def get_sample_detail(
     await get_fkp_detail(fkp_id, db, user, kode_role)
 
     sample = await _get_sample_or_404(sample_id, fkp_id, db)
-    return _sanitize_for_external(sample, kode_role)
+    return sanitize_sample(sample, kode_role)
 
 
 # ─── TRANSISI ───────────────────────────────────────────────────────────────
@@ -334,25 +364,39 @@ async def examine_sample(
             detail=f"Sample harus berstatus 'under_qc_review', bukan '{sample.status}'.",
         )
 
-    lama = sample.status
-    sample.status = "examined"
-    sample.hasil_pemeriksaan = data.hasil_pemeriksaan
-    sample.tanggal_selesai_periksa = datetime.now(timezone.utc)
-    sample.updated_at = datetime.now(timezone.utc)
-    db.add(sample)
-    await _log_transisi(db, sample.id, fkp_id, lama, sample.status, user.id, "Pemeriksaan selesai.")
-    await db.flush()
+    try:
+        # Hasil uji TIDAK dipaksa terisi di sini. Gate-nya ada di qc_investigasi()
+        # (nama_item_tanpa_hasil_uji), setelah semua sample examined/cancelled.
+        hasil_uji = await get_or_create_hasil_uji(fkp_id, sample.fkp_item_id, user, db)
+        sample.hasil_uji_id = hasil_uji.id
 
-    # Side-effect: kalau semua sample aktif FKP ini sudah examined/cancelled,
-    # beri tahu QC + Admin HO bahwa investigasi bisa dilanjutkan/ditutup.
-    if await all_samples_examined_or_cancelled(fkp_id, db):
-        r_fkp = await db.execute(select(FkpComplaint).where(FkpComplaint.id == fkp_id))
-        fkp = r_fkp.scalar_one()
-        judul = f"Semua sample FKP {fkp.nomor_fkp} selesai diperiksa"
-        pesan = f"Seluruh sample untuk FKP {fkp.nomor_fkp} sudah selesai diperiksa QC. Investigasi dapat dilanjutkan."
-        await notify_roles(db, fkp_id, ["qc", "admin_ho"], judul, pesan, TipeNotifikasi.SAMPLE)
+        lama = sample.status
+        sample.status = "examined"
+        sample.tanggal_selesai_periksa = datetime.now(timezone.utc)
+        sample.updated_at = datetime.now(timezone.utc)
+        db.add(sample)
+        await _log_transisi(db, sample.id, fkp_id, lama, sample.status, user.id, "Pemeriksaan selesai.")
+        await db.flush()
 
-    await db.commit()
+        # Side-effect notifikasi: tidak berubah.
+        if await all_samples_examined_or_cancelled(fkp_id, db):
+            r_fkp = await db.execute(select(FkpComplaint).where(FkpComplaint.id == fkp_id))
+            fkp = r_fkp.scalar_one()
+            judul = f"Semua sample FKP {fkp.nomor_fkp} selesai diperiksa"
+            pesan = f"Seluruh sample untuk FKP {fkp.nomor_fkp} sudah selesai diperiksa QC. Investigasi dapat dilanjutkan."
+            await notify_roles(db, fkp_id, ["qc", "admin_ho"], judul, pesan, TipeNotifikasi.SAMPLE)
+
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Data investigasi sedang diubah oleh proses lain. Silakan coba lagi.",
+        )
+    except Exception:
+        await db.rollback()
+        raise
+
     await db.refresh(sample)
     return sample
 
@@ -574,6 +618,9 @@ async def list_samples_inbox(
             pengirim_nama = f"{first_name} {last_name or ''}".strip()
 
         base = SampleResponse.model_validate(sample).model_dump()
+        if kode_role not in ROLES_LIHAT_INVESTIGASI:
+            base["hasil_uji_id"] = None
+
         items.append(SampleInboxItem(
             **base,
             nomor_fkp=nomor_fkp,

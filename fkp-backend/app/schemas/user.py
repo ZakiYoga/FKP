@@ -21,14 +21,12 @@ class UserCreate(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str) -> str:
-        byte_length = len(value.encode("utf-8"))
-
-        if byte_length < 8:
-            raise ValueError("Password minimal 8 bytes")
-
-        if byte_length > 72:
-            raise ValueError("Password maksimal 72 bytes")
-
+        # Selaras dengan validate_password_baru() dan src/lib/password.ts:
+        # minimal 8 KARAKTER (code point), maksimal 72 BYTE UTF-8 (batas bcrypt).
+        if len(value) < 8:
+            raise ValueError("Password minimal 8 karakter")
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password maksimal 72 byte")
         return value
     
     class Config:

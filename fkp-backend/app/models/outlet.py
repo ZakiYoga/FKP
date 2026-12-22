@@ -1,7 +1,7 @@
 import uuid
 from typing import TYPE_CHECKING, Optional, List
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, Column, Numeric
+from sqlalchemy import DateTime, Column, Numeric, UniqueConstraint
 from sqlmodel import SQLModel, Field, Relationship
 
 if TYPE_CHECKING:
@@ -13,10 +13,21 @@ if TYPE_CHECKING:
 
 class Outlet(SQLModel, table=True):
     __tablename__ = "outlets"
+    __table_args__ = (
+        UniqueConstraint(
+            "distributor_id",
+            "kode_outlet_distributor",
+            name="uq_outlets_distributor_kode_dist",
+        ),
+    )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     distributor_id: uuid.UUID = Field(foreign_key="distributors.id", index=True)
     kode_outlet: str = Field(max_length=30, unique=True, index=True)
+    kode_outlet_distributor: Optional[str] = Field(
+        default=None, max_length=50,
+        description="Kode outlet menurut sistem distributor (STT); unik per distributor"
+    )
     nama_toko: str = Field(max_length=200)
     pemilik_toko: str = Field(max_length=150)
     tipe_toko: str = Field(max_length=50) 
