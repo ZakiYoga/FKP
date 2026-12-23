@@ -11,10 +11,10 @@ Aman dijalankan setelah distributor_area_seeder.py pernah dijalankan:
 - Idempotent: user dicek by email, relasi dicek by (distributor_id, user_id).
   Kalau user sudah ada tapi belum tertaut, hanya relasinya yang dibuat.
 
-EMAIL: pola email LAMA dipertahankan walau kode distributor sudah berformat
-baru (DIST-A02022 -> distributor.a2.022@...). Dengan begitu akun yang sudah
-dibuat sebelum penyeragaman kode tetap dikenali (tidak muncul akun ganda) dan
-kredensial login yang sudah dipakai tidak berubah.
+EMAIL: maksimal 3 kata pertama nama perusahaan (tanpa PT/CV), ditambah nama kota
+di akhir nama bila ada: bintangmaju@..., tujuhberliansaktiblitar@...
+Kalau masih kembar, SEMUA yang kembar diberi akhiran kode: tujuhberliansakti.a02009@...
+Akun lama distributor.aN.NNN@... diganti emailnya (bukan dibuat ulang).
 
 Urutan jalan:
     1. python -m seeds.seeder                    (role 'distributor' dibuat di sini)
@@ -29,6 +29,7 @@ import asyncio
 import re
 import sys
 import os
+from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -56,6 +57,13 @@ UPDATE = "--update" in sys.argv
 #            cocok untuk menguji 1 pemilik dengan banyak distributor)
 GROUP_BY_COMPANY = False
 
+# Nama kota di akhir nama cabang, supaya ikut masuk ke email.
+KOTA = {
+    "bandung", "bekasi", "blitar", "bogor", "bojonegoro", "cianjur", "cirebon",
+    "jombang", "karawang", "kediri", "lamongan", "madiun", "malang", "purwakarta",
+    "serang", "sukabumi", "tangerang", "tigaraksa", "tuban",
+}
+
 _DIST_CODE_RE = re.compile(r"^DIST-A(\d{2})(\d{3})$")
 
 
@@ -63,13 +71,8 @@ _DIST_CODE_RE = re.compile(r"^DIST-A(\d{2})(\d{3})$")
 # HELPERS
 # ─────────────────────────────────────────────────────────────────────────────
 
-def build_email(kode_distributor: str) -> str:
-    """
-    DIST-A02022 -> distributor.a2.022@saktipangan.co.id
-
-    Sengaja identik dengan pola lama (DIST-A2-022 -> distributor.a2.022@...)
-    supaya akun yang sudah ada tidak diduplikasi.
-    """
+def legacy_email(kode_distributor: str) -> str:
+    """Email pola lama: DIST-A02022 -> distributor.a2.022@saktipangan.co.id"""
     m = _DIST_CODE_RE.match(kode_distributor or "")
     if not m:
         raise ValueError(
@@ -79,12 +82,28 @@ def build_email(kode_distributor: str) -> str:
     return f"distributor.a{int(m.group(1))}.{m.group(2)}@{EMAIL_DOMAIN}"
 
 
+def email_slug(nama_perusahaan: str) -> str:
+    """'PT Tujuh Berlian Sakti Blitar' -> 'tujuhberliansaktiblitar'."""
+    nama = re.sub(r"^\s*(pt|cv)\b\.?", "", nama_perusahaan.lower())
+    kata = re.sub(r"[^a-z0-9\s]", "", nama).split()
+    if not kata:
+        raise ValueError(f"Nama '{nama_perusahaan}' tidak bisa dijadikan email.")
+    slug = kata[:3]
+    if len(kata) > 3 and kata[-1] in KOTA:
+        slug.append(kata[-1])
+    return "".join(slug)
+
+
+def build_email(dist: Distributor, jumlah_slug: Counter) -> str:
+    slug = email_slug(dist.nama_perusahaan)
+    if jumlah_slug[slug] > 1:
+        slug += "." + dist.kode_distributor.split("-")[1].lower()
+    return f"{slug}@{EMAIL_DOMAIN}"
+
+
 def build_nama(dist: Distributor) -> str:
-    """Pakai nama pemilik kalau sudah diisi, kalau masih placeholder pakai nama perusahaan."""
-    pemilik = (dist.pemilik or "").strip()
-    if pemilik and pemilik != "-":
-        return pemilik[:150]
-    return f"PIC {dist.nama_perusahaan}"[:150]
+    """Nama akun = nama perusahaan."""
+    return dist.nama_perusahaan.strip()[:100]
 
 
 def clean_phone(no_telepon: str | None) -> str | None:
@@ -95,6 +114,19 @@ def clean_phone(no_telepon: str | None) -> str | None:
 async def get_user_by_email(session, email: str):
     result = await session.execute(select(User).where(User.email == email))
     return result.scalar_one_or_none()
+
+
+async def get_linked_user(session, distributor_id, role_id):
+    result = await session.execute(
+        select(User)
+        .join(DistributorUser, DistributorUser.user_id == User.id)
+        .where(
+            DistributorUser.distributor_id == distributor_id,
+            DistributorUser.is_primary == True,  # noqa: E712
+            User.role_id == role_id,
+        )
+    )
+    return result.scalars().first()
 
 
 async def link_exists(session, distributor_id, user_id) -> bool:
@@ -140,24 +172,43 @@ async def seed_distributor_users(session) -> list[tuple[str, str]]:
     skipped_links = 0
     summary: list[tuple[str, str]] = []
 
+    jumlah_slug = Counter(email_slug(g[0].nama_perusahaan) for g in groups.values())
+
     for _, dist_list in groups.items():
         first = dist_list[0]  # sudah terurut by kode_distributor -> stabil antar run
-        email = build_email(first.kode_distributor)
+        email = build_email(first, jumlah_slug)
+        lama = legacy_email(first.kode_distributor)
 
-        user = await get_user_by_email(session, email)
-        if user and UPDATE:
-            # Nama hasil edit manual tidak ditimpa placeholder "PIC ...".
-            if (first.pemilik or "").strip() not in ("", "-") or user.first_name.startswith("PIC "):
-                user.first_name = build_nama(first)[:100]
-            user.no_telepon = clean_phone(first.no_telepon) or user.no_telepon
+        # Akun yang sudah ada: email lama, email baru yang tertaut, atau akun utama distributor.
+        user = await get_user_by_email(session, lama)
+        linked = await get_linked_user(session, first.id, role.id)
+        if not user:
+            user = linked
+
+        if user and user.email == lama:
+            if await get_user_by_email(session, email):
+                raise ValueError(f"Email '{email}' sudah dipakai akun lain ({first.kode_distributor}).")
+            user.email = email
+            user.first_name = build_nama(first)
             session.add(user)
-            print(f"   🔄 User '{email}' ({user.first_name}) diperbarui.")
+            await session.flush()
+            print(f"   🔄 '{lama}' -> '{email}' ({user.first_name}).")
         elif user:
-            print(f"   ⏭  User '{email}' sudah ada, cek relasi saja.")
+            if UPDATE:
+                if user.first_name.startswith("PIC "):
+                    user.first_name = build_nama(first)
+                user.no_telepon = clean_phone(first.no_telepon) or user.no_telepon
+                session.add(user)
+            print(f"   ⏭  User '{user.email}' sudah ada, cek relasi saja.")
+            email = user.email
         else:
+            if await get_user_by_email(session, email):
+                raise ValueError(
+                    f"Email '{email}' sudah dipakai akun yang tidak tertaut ke {first.kode_distributor}."
+                )
             user = User(
                 role_id=role.id,
-                first_name=build_nama(first)[:100],
+                first_name=build_nama(first),
                 email=email,
                 password_hash=hash_password(DEFAULT_PASSWORD),
                 no_telepon=clean_phone(first.no_telepon),

@@ -40,14 +40,14 @@ USERS_DATA = [
     ("Super Admin",         "superadmin@saktipangan.co.id",    "superadmin", "08111000000"),
 
     # Manajemen
-    ("Budi Santoso",        "direktur@saktipangan.co.id",      "direktur",   "08111000001"),
-    ("Rina Kusuma",         "rsm@saktipangan.co.id",           "rsm",        "08111000002"),
-    ("Admin HO",            "admin.ho@saktipangan.co.id",      "admin_ho",   "08111000003"),
+    ("Widiyarsa Aksama",        "direktur@saktipangan.co.id",      "direktur",   "08111000001"),
+    ("Aris Sapta Nugroho",         "rsm@saktipangan.co.id",           "rsm",        "08111000002"),
+    ("Marketing",            "admin.ho@saktipangan.co.id",      "admin_ho",   "08111000003"),
     ("QC Inspector",        "qc@saktipangan.co.id",            "qc",         "08111000004"),
 
     # APSM (PIC Area) — akun dasarnya di sini; assignment ke Area (pic_user_id)
     # dilakukan oleh distributor_area_seeder.py, bukan di sini.
-    ("Priyo",        "apsm.area1@saktipangan.co.id",    "apsm",       "088239895400"),
+    ("Sigit Purwanto",        "apsm.area1@saktipangan.co.id",    "apsm",       "088239895400"),
     ("Yulius",       "apsm.area2@saktipangan.co.id",    "apsm",       "085101242211"),
     ("Irvan",        "apsm.area3@saktipangan.co.id",    "apsm",       "081385304999"),
     ("Joko",         "apsm.area4@saktipangan.co.id",    "apsm",       "081363297988"),
@@ -78,21 +78,39 @@ USERS_DATA = [
     # Outlet (PIC toko) — 2 per area, dipakai sebagai pic_user_id di
     # distributor_area_seeder.py (OUTLETS_DATA). Email harus sinkron
     # dengan yang dipakai di sana.
-    ("Ahmad Berkah",        "outlet.a1.1@saktipangan.co.id",   "outlet",     "08211000101"),
-    ("Siti Marlina",        "outlet.a1.2@saktipangan.co.id",   "outlet",     "08211000102"),
-    ("Bambang Wijaya",      "outlet.a2.1@saktipangan.co.id",   "outlet",     "08211000201"),
-    ("Endang Puspita",      "outlet.a2.2@saktipangan.co.id",   "outlet",     "08211000202"),
-    ("Rudi Hartono",        "outlet.a3.1@saktipangan.co.id",   "outlet",     "08211000301"),
-    ("Yuni Astuti",         "outlet.a3.2@saktipangan.co.id",   "outlet",     "08211000302"),
-    ("Dedi Kurniawan",      "outlet.a4.1@saktipangan.co.id",   "outlet",     "08211000401"),
-    ("Fitriani",            "outlet.a4.2@saktipangan.co.id",   "outlet",     "08211000402"),
-    ("Hendra Gunawan",      "outlet.a5.1@saktipangan.co.id",   "outlet",     "08211000501"),
-    ("Nia Ramadhani",       "outlet.a5.2@saktipangan.co.id",   "outlet",     "08211000502"),
-    ("Slamet Riyadi",       "outlet.a6.1@saktipangan.co.id",   "outlet",     "08211000601"),
-    ("Wulan Sari",          "outlet.a6.2@saktipangan.co.id",   "outlet",     "08211000602"),
-    ("Made Suarta",         "outlet.a7.1@saktipangan.co.id",   "outlet",     "08211000701"),
-    ("Kadek Sriani",        "outlet.a7.2@saktipangan.co.id",   "outlet",     "08211000702"),
+    ("Toko Berkah Jaya",        "tokoberkahjaya@saktipangan.co.id",   "outlet",     "08211000101"),
+    ("Warung Marlina",        "warungmarlina@saktipangan.co.id",   "outlet",     "08211000102"),
+    ("Toko Wijaya",      "tokowijaya@saktipangan.co.id",   "outlet",     "08211000201"),
+    ("Minimart Puspita",      "minimartpuspita@saktipangan.co.id",   "outlet",     "08211000202"),
+    ("Toko Hartono",        "tokohartono@saktipangan.co.id",   "outlet",     "08211000301"),
+    ("Warung Astuti",         "warungastuti@saktipangan.co.id",   "outlet",     "08211000302"),
+    ("Toko Kurniawan",      "tokokurniawan@saktipangan.co.id",   "outlet",     "08211000401"),
+    ("Grosir Fitriani",            "grosirfitriani@saktipangan.co.id",   "outlet",     "08211000402"),
+    ("Toko Gunawan",      "tokogunawan@saktipangan.co.id",   "outlet",     "08211000501"),
+    ("Warung Ramadhani",       "warungramadhani@saktipangan.co.id",   "outlet",     "08211000502"),
+    ("Toko Riyadi",       "tokoriyadi@saktipangan.co.id",   "outlet",     "08211000601"),
+    ("Minimart Sari",          "minimartsari@saktipangan.co.id",   "outlet",     "08211000602"),
+    ("Toko Suarta",         "tokosuarta@saktipangan.co.id",   "outlet",     "08211000701"),
+    ("Warung Sriani",        "warungsriani@saktipangan.co.id",   "outlet",     "08211000702"),
 ]
+
+# Email outlet baru -> email lama, supaya akun yang sudah ada diganti, bukan digandakan.
+OUTLET_EMAIL_LAMA = {
+    "tokoberkahjaya@saktipangan.co.id": "outlet.a1.1@saktipangan.co.id",
+    "warungmarlina@saktipangan.co.id": "outlet.a1.2@saktipangan.co.id",
+    "tokowijaya@saktipangan.co.id": "outlet.a2.1@saktipangan.co.id",
+    "minimartpuspita@saktipangan.co.id": "outlet.a2.2@saktipangan.co.id",
+    "tokohartono@saktipangan.co.id": "outlet.a3.1@saktipangan.co.id",
+    "warungastuti@saktipangan.co.id": "outlet.a3.2@saktipangan.co.id",
+    "tokokurniawan@saktipangan.co.id": "outlet.a4.1@saktipangan.co.id",
+    "grosirfitriani@saktipangan.co.id": "outlet.a4.2@saktipangan.co.id",
+    "tokogunawan@saktipangan.co.id": "outlet.a5.1@saktipangan.co.id",
+    "warungramadhani@saktipangan.co.id": "outlet.a5.2@saktipangan.co.id",
+    "tokoriyadi@saktipangan.co.id": "outlet.a6.1@saktipangan.co.id",
+    "minimartsari@saktipangan.co.id": "outlet.a6.2@saktipangan.co.id",
+    "tokosuarta@saktipangan.co.id": "outlet.a7.1@saktipangan.co.id",
+    "warungsriani@saktipangan.co.id": "outlet.a7.2@saktipangan.co.id",
+}
 
 ROLES_DATA = [
     {"kode_role": "superadmin",  "nama_role": "Super Admin"},
@@ -162,6 +180,14 @@ async def seed_test_users(session: AsyncSession) -> dict[str, User]:
 
     for nama, email, kode_role, no_telepon in USERS_DATA:
         existing = await get_user_by_email(session, email)
+        if not existing and email in OUTLET_EMAIL_LAMA:
+            existing = await get_user_by_email(session, OUTLET_EMAIL_LAMA[email])
+            if existing:
+                existing.email = email
+                existing.first_name = nama
+                session.add(existing)
+                await session.commit()
+                print(f"   🔄 '{OUTLET_EMAIL_LAMA[email]}' -> '{email}' ({nama}).")
         if existing:
             if UPDATE:
                 role = await get_role(session, kode_role)
@@ -292,8 +318,7 @@ def print_summary():
             ("Warehouse 2 (Outbound/SJ)","warehouse2@saktipangan.co.id"),
         ]),
         ("OUTLET (PIC Toko) — datanya lihat distributor_area_seeder.py", [
-            (f"Outlet PIC Area {n}", f"outlet.a{n}.1@saktipangan.co.id / .2@...")
-            for n in range(1, 8)
+            (nama, email) for nama, email, role, _ in USERS_DATA if role == "outlet"
         ]),
     ]
     for section, accounts in roles_info:

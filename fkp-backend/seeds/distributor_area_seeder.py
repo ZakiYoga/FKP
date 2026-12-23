@@ -152,7 +152,7 @@ AREA_TOTAL_OUTLETS = {
 # ─────────────────────────────────────────────────────────────────────────────
 
 AREA_PIC_DATA = [
-    ("A01", "Priyo",  "088239895400", "apsm.area1@saktipangan.co.id"),
+    ("A01", "Sigit Purwanto", "088239895400", "apsm.area1@saktipangan.co.id"),
     ("A02", "Yulius", "085101242211", "apsm.area2@saktipangan.co.id"),
     ("A03", "Irvan",  "081385304999", "apsm.area3@saktipangan.co.id"),
     ("A04", "Joko",   "081363297988", "apsm.area4@saktipangan.co.id"),
@@ -308,45 +308,45 @@ DISTRIBUTORS_BY_AREA = {
 OUTLETS_DATA = [
     # A01 — DIST-A01001 (CV Bintang Maju) & DIST-A01004 (CV Gemilang Sukses Sejati)
     ("OUT-A1-001", "Toko Berkah Jaya", "Ahmad Berkah", "retail", "DIST-A01001",
-     "outlet.a1.1@saktipangan.co.id", "08211000101", "Jl. Magelang No. 10, Yogyakarta"),
+     "tokoberkahjaya@saktipangan.co.id", "08211000101", "Jl. Magelang No. 10, Yogyakarta"),
     ("OUT-A1-002", "Warung Marlina",  "Siti Marlina", "grosir", "DIST-A01004",
-     "outlet.a1.2@saktipangan.co.id", "08211000102", "Jl. Solo No. 25, Klaten"),
+     "warungmarlina@saktipangan.co.id", "08211000102", "Jl. Solo No. 25, Klaten"),
 
     # A02 — DIST-A02001 (CV Kendari) & DIST-A02009 (PT Tujuh Berlian Sakti #1)
     ("OUT-A2-001", "Toko Wijaya",     "Bambang Wijaya", "retail", "DIST-A02001",
-     "outlet.a2.1@saktipangan.co.id", "08211000201", "Jl. Ahmad Yani No. 5, Surabaya"),
+     "tokowijaya@saktipangan.co.id", "08211000201", "Jl. Ahmad Yani No. 5, Surabaya"),
     ("OUT-A2-002", "Minimart Puspita","Endang Puspita", "retail", "DIST-A02009",
-     "outlet.a2.2@saktipangan.co.id", "08211000202", "Jl. Diponegoro No. 8, Malang"),
+     "minimartpuspita@saktipangan.co.id", "08211000202", "Jl. Diponegoro No. 8, Malang"),
 
     # A03 — DIST-A03001 (PT Sukses Fuji Artha #1) & DIST-A03014 (CV Dodi Jaya)
     ("OUT-A3-001", "Toko Hartono",    "Rudi Hartono", "grosir", "DIST-A03001",
-     "outlet.a3.1@saktipangan.co.id", "08211000301", "Jl. Sudirman No. 12, Jakarta Selatan"),
+     "tokohartono@saktipangan.co.id", "08211000301", "Jl. Sudirman No. 12, Jakarta Selatan"),
     ("OUT-A3-002", "Warung Astuti",   "Yuni Astuti",  "retail", "DIST-A03014",
-     "outlet.a3.2@saktipangan.co.id", "08211000302", "Jl. Cihampelas No. 20, Bandung"),
+     "warungastuti@saktipangan.co.id", "08211000302", "Jl. Cihampelas No. 20, Bandung"),
 
     # A04 — DIST-A04001 (CV Radja Makmur) & DIST-A04005 (Ardhi Afrianto)
     ("OUT-A4-001", "Toko Kurniawan",  "Dedi Kurniawan", "retail", "DIST-A04001",
-     "outlet.a4.1@saktipangan.co.id", "08211000401", "Jl. Sisingamangaraja No. 7, Medan"),
+     "tokokurniawan@saktipangan.co.id", "08211000401", "Jl. Sisingamangaraja No. 7, Medan"),
     ("OUT-A4-002", "Grosir Fitriani", "Fitriani",       "grosir", "DIST-A04005",
-     "outlet.a4.2@saktipangan.co.id", "08211000402", "Jl. Jenderal Sudirman No. 3, Palembang"),
+     "grosirfitriani@saktipangan.co.id", "08211000402", "Jl. Jenderal Sudirman No. 3, Palembang"),
 
     # A05 — DIST-A05001 (CV Megah Mitra Abadi) & DIST-A05003 (PT Pasifik Sukses Bersama)
     ("OUT-A5-001", "Toko Gunawan",    "Hendra Gunawan", "retail", "DIST-A05001",
-     "outlet.a5.1@saktipangan.co.id", "08211000501", "Jl. Hertasning No. 9, Makassar"),
+     "tokogunawan@saktipangan.co.id", "08211000501", "Jl. Hertasning No. 9, Makassar"),
     ("OUT-A5-002", "Warung Ramadhani","Nia Ramadhani",  "retail", "DIST-A05003",
-     "outlet.a5.2@saktipangan.co.id", "08211000502", "Jl. Yos Sudarso No. 4, Jayapura"),
+     "warungramadhani@saktipangan.co.id", "08211000502", "Jl. Yos Sudarso No. 4, Jayapura"),
 
     # A06 — DIST-A06001 (CV Surya Putra) & DIST-A06004 (CV Tunas Megah Karunia)
     ("OUT-A6-001", "Toko Riyadi",     "Slamet Riyadi", "grosir", "DIST-A06001",
-     "outlet.a6.1@saktipangan.co.id", "08211000601", "Jl. Ahmad Yani No. 15, Balikpapan"),
+     "tokoriyadi@saktipangan.co.id", "08211000601", "Jl. Ahmad Yani No. 15, Balikpapan"),
     ("OUT-A6-002", "Minimart Sari",   "Wulan Sari",    "retail", "DIST-A06004",
-     "outlet.a6.2@saktipangan.co.id", "08211000602", "Jl. Gajah Mada No. 6, Pontianak"),
+     "minimartsari@saktipangan.co.id", "08211000602", "Jl. Gajah Mada No. 6, Pontianak"),
 
     # A07 — DIST-A07001 (CV Megajaya Sentosa) & DIST-A07005 (CV Kawan baru)
     ("OUT-A7-001", "Toko Suarta",     "Made Suarta",  "retail", "DIST-A07001",
-     "outlet.a7.1@saktipangan.co.id", "08211000701", "Jl. Gatot Subroto No. 11, Denpasar"),
+     "tokosuarta@saktipangan.co.id", "08211000701", "Jl. Gatot Subroto No. 11, Denpasar"),
     ("OUT-A7-002", "Warung Sriani",   "Kadek Sriani", "retail", "DIST-A07005",
-     "outlet.a7.2@saktipangan.co.id", "08211000702", "Jl. Sudirman No. 2, Mataram"),
+     "warungsriani@saktipangan.co.id", "08211000702", "Jl. Sudirman No. 2, Mataram"),
 ]
 
 
