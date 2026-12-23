@@ -32,6 +32,7 @@ from app.models.role import Role
 from app.models.user import User
 from app.models.sc_spv import ApsmScSpv, RsmApsm
 
+UPDATE = "--update" in sys.argv
 DEFAULT_PASSWORD = "12345678"
 
 USERS_DATA = [
@@ -46,13 +47,13 @@ USERS_DATA = [
 
     # APSM (PIC Area) — akun dasarnya di sini; assignment ke Area (pic_user_id)
     # dilakukan oleh distributor_area_seeder.py, bukan di sini.
-    ("Priyo",        "apsm.area1@saktipangan.co.id",    "apsm",       "08111000010"),
-    ("Yulius",       "apsm.area2@saktipangan.co.id",    "apsm",       "08111000011"),
-    ("Irvan",        "apsm.area3@saktipangan.co.id",    "apsm",       "08111000012"),
-    ("Joko",         "apsm.area4@saktipangan.co.id",    "apsm",       "08111000013"),
-    ("Yulius",       "apsm.area5@saktipangan.co.id",    "apsm",       "08111000014"),
-    ("Sigit",        "apsm.area6@saktipangan.co.id",    "apsm",       "08111000015"),
-    ("Yulius",       "apsm.area7@saktipangan.co.id",    "apsm",       "08111000016"),
+    ("Priyo",        "apsm.area1@saktipangan.co.id",    "apsm",       "088239895400"),
+    ("Yulius",       "apsm.area2@saktipangan.co.id",    "apsm",       "085101242211"),
+    ("Irvan",        "apsm.area3@saktipangan.co.id",    "apsm",       "081385304999"),
+    ("Joko",         "apsm.area4@saktipangan.co.id",    "apsm",       "081363297988"),
+    ("Yulius",       "apsm.area5@saktipangan.co.id",    "apsm",       "085101242211"),
+    ("Yulius",        "apsm.area6@saktipangan.co.id",    "apsm",       "085101242211"),
+    ("Sigit",       "apsm.area7@saktipangan.co.id",    "apsm",       None),
 
     # SC/SPV (bawah APSM Jateng)
     ("Agus Firmansyah",     "sc1.area1@saktipangan.co.id",    "sc_spv",     "08111000020"),
@@ -138,9 +139,14 @@ async def seed_roles(session: AsyncSession):
         result = await session.execute(
             select(Role).where(Role.kode_role == data["kode_role"])
         )
-        if not result.scalar_one_or_none():
+        role = result.scalar_one_or_none()
+        if not role:
             session.add(Role(**data))
             print(f"   ✅ Role '{data['kode_role']}' dibuat.")
+        elif UPDATE and role.nama_role != data["nama_role"]:
+            role.nama_role = data["nama_role"]
+            session.add(role)
+            print(f"   🔄 Role '{data['kode_role']}' diperbarui.")
         else:
             print(f"   ⏭  Role '{data['kode_role']}' sudah ada, skip.")
     await session.commit()
@@ -157,7 +163,16 @@ async def seed_test_users(session: AsyncSession) -> dict[str, User]:
     for nama, email, kode_role, no_telepon in USERS_DATA:
         existing = await get_user_by_email(session, email)
         if existing:
-            print(f"   ⏭  User '{email}' sudah ada, skip.")
+            if UPDATE:
+                role = await get_role(session, kode_role)
+                existing.first_name = nama
+                existing.no_telepon = no_telepon
+                if role:
+                    existing.role_id = role.id
+                session.add(existing)
+                print(f"   🔄 User '{email}' diperbarui (password tidak diubah).")
+            else:
+                print(f"   ⏭  User '{email}' sudah ada, skip.")
             user_map[email] = existing
             continue
 

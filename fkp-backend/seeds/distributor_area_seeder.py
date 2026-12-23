@@ -70,6 +70,7 @@ from app.services.kode_generator import (
 
 DEFAULT_PASSWORD = "12345678"
 DRY_RUN = "--dry-run" in sys.argv
+UPDATE = "--update" in sys.argv
 
 # Outlet dummy (2 per area) hanya berguna di database KOSONG untuk testing relasi.
 # Di database yang sudah berisi, outlet dummy lama sudah menjadi baris biasa dan
@@ -449,7 +450,12 @@ async def seed_areas(session):
     for data in AREAS_DATA:
         existing = await get_area_by_kode(session, data["kode_area"])
         if existing:
-            print(f"   ⏭  Area '{data['kode_area']}' sudah ada, skip.")
+            if UPDATE and existing.nama_area != data["nama_area"]:
+                existing.nama_area = data["nama_area"]
+                session.add(existing)
+                print(f"   🔄 Area '{data['kode_area']}' diperbarui.")
+            else:
+                print(f"   ⏭  Area '{data['kode_area']}' sudah ada, skip.")
             continue
         session.add(Area(**data))
         await session.flush()
@@ -479,6 +485,11 @@ async def seed_area_pic_users(session):
             session.add(user)
             await session.flush()
             print(f"   ✅ User PIC '{email}' ({nama}) dibuat.")
+        elif UPDATE:
+            user.first_name = nama
+            user.no_telepon = None if no_telepon == "-" else no_telepon
+            session.add(user)
+            print(f"   🔄 User PIC '{email}' diperbarui.")
         else:
             print(f"   ⏭  User PIC '{email}' sudah ada, skip.")
 
@@ -523,7 +534,11 @@ async def seed_distributors(session):
             if existing:
                 total_skipped += 1
                 print(f"      ⏭  '{kode_dist}' ({existing.nama_perusahaan}) sudah ada, skip.")
-                if existing.nama_perusahaan != nama_perusahaan:
+                if UPDATE and existing.nama_perusahaan != nama_perusahaan:
+                    print(f"         🔄 nama '{existing.nama_perusahaan}' -> '{nama_perusahaan}'")
+                    existing.nama_perusahaan = nama_perusahaan
+                    session.add(existing)
+                elif existing.nama_perusahaan != nama_perusahaan:
                     print(f"         ⚠  nama di DB '{existing.nama_perusahaan}' != data sumber "
                           f"'{nama_perusahaan}' (tidak ditimpa — cek urutan list).")
                 if existing.area_id != area.id:
@@ -570,6 +585,14 @@ async def seed_outlets(session):
         same = (await session.execute(
             select(Outlet).where(Outlet.distributor_id == dist.id, Outlet.nama_toko == nama_toko)
         )).scalars().first()
+        if same and UPDATE:
+            same.pemilik_toko = pemilik_toko
+            same.tipe_toko = tipe_toko
+            same.no_hp = no_hp
+            same.alamat_lengkap = alamat
+            session.add(same)
+            print(f"   🔄 Outlet '{nama_toko}' ({same.kode_outlet}) diperbarui.")
+            continue
         if same:
             print(f"   ⏭  Outlet '{nama_toko}' sudah ada di {kode_dist} ({same.kode_outlet}), skip.")
             total_skipped += 1

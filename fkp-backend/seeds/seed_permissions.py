@@ -29,6 +29,8 @@ from app.core.database import AsyncSessionLocal
 from app.models.role import Role, RolePermission
 from app.models.permission import Permission
 
+UPDATE = "--update" in sys.argv
+
 
 # ─── KATALOG PERMISSION ────────────────────────────────────────────────────
 # Setiap entri: (code, module, action, label, deskripsi, [role_yang_diberi_akses])
@@ -554,11 +556,9 @@ PERMISSION_CATALOG: List[Dict] = [
         "module": "warehouse", "action": "surat_jalan.create",
         "label": "Buat Surat Jalan",
         "deskripsi": (
-            "Buat WarehouseSuratJalan untuk resolusi tukar_barang saat FKP "
-            "status accepted/in_process — trigger otomatis accepted → in_process "
-            "(SJ pertama). BARU: admin_ho DICABUT dari sini (sebelumnya "
-            "[\"warehouse\", \"admin_ho\"]) — gate urutan sekarang dipegang "
-            "fkp.teruskan_ke_warehouse + flag FkpResolution.diteruskan_ke_warehouse."
+            "Buat Surat Jalan resolusi tukar_barang (FKP accepted/in_process); "
+            "SJ pertama mengubah status ke in_process. admin_ho dicabut; "
+            "urutan dijaga fkp.teruskan_ke_warehouse."
         ),
         "roles": ["warehouse"],
     },
@@ -810,6 +810,11 @@ async def seed_permissions():
                 await db.flush()  # supaya permission.id terisi
                 created_permissions += 1
                 print(f"  [+] Permission dibuat: {entry['code']}")
+            elif UPDATE:
+                for field in ("module", "action", "label", "deskripsi"):
+                    setattr(permission, field, entry.get(field))
+                db.add(permission)
+                print(f"  [~] Permission diperbarui: {entry['code']}")
             else:
                 skipped_permissions += 1
                 print(f"  [=] Permission sudah ada, skip: {entry['code']}")

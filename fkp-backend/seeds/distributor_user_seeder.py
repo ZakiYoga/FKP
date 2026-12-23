@@ -46,6 +46,7 @@ from app.models.distributor import Distributor, DistributorUser
 DEFAULT_PASSWORD = "12345678"
 EMAIL_DOMAIN = "saktipangan.co.id"
 DRY_RUN = "--dry-run" in sys.argv
+UPDATE = "--update" in sys.argv
 
 # Data sumber punya nama perusahaan yang berulang (mis. "PT Tujuh Berlian Sakti"
 # 4x di Area 2, "PT Harsindo Mitra Perkasa" di beberapa area).
@@ -144,7 +145,14 @@ async def seed_distributor_users(session) -> list[tuple[str, str]]:
         email = build_email(first.kode_distributor)
 
         user = await get_user_by_email(session, email)
-        if user:
+        if user and UPDATE:
+            # Nama hasil edit manual tidak ditimpa placeholder "PIC ...".
+            if (first.pemilik or "").strip() not in ("", "-") or user.first_name.startswith("PIC "):
+                user.first_name = build_nama(first)[:100]
+            user.no_telepon = clean_phone(first.no_telepon) or user.no_telepon
+            session.add(user)
+            print(f"   🔄 User '{email}' ({user.first_name}) diperbarui.")
+        elif user:
             print(f"   ⏭  User '{email}' sudah ada, cek relasi saja.")
         else:
             user = User(

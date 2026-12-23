@@ -57,17 +57,15 @@ from sqlmodel import select
 from app.core.database import AsyncSessionLocal
 from app.models.outlet import Outlet
 from app.models.distributor import Distributor
+from app.services.kode_generator import OUTLET_SEQ_WIDTH, generate_kode_outlet
 
 # ============================ KONFIGURASI ============================
 # Kolom baru di outlets untuk kode outlet dari distributor (nilai disimpan TERNORMALISASI:
 # huruf besar, tanpa spasi).
 KODE_DIST_ATTR = "kode_outlet_distributor"
 
-# Format kode sistem (Outlet.kode_outlet, unik global, max 30 karakter).
-# SAMAKAN dengan _generate_kode_outlet di outlet_register_service.
-# Catatan: outlet dummy lama berkode "OUT-A1-001" dst. tidak ikut dihitung (bukan angka murni).
-KODE_PREFIX = "OUT"
-KODE_WIDTH = 6
+# Kode sistem (Outlet.kode_outlet) mengikuti app/services/kode_generator.py:
+# OTL-A02129-0001, nomor urut per distributor. Kode lama OUT-... tidak diubah.
 
 DEFAULT_TIPE_TOKO = "lainnya"
 DEFAULT_STATUS = "aktif"
@@ -422,15 +420,7 @@ async def load_db_state(session, dist_map: dict):
         else:
             ex.name_uncoded.add(key_name(nama))
 
-    # nomor urut tertinggi kode sistem: satu query saja
-    pat = re.compile(rf"^{re.escape(KODE_PREFIX)}-(\d+)$")
-    max_seq = 0
-    res = await session.execute(select(Outlet.kode_outlet).where(Outlet.kode_outlet.startswith(f"{KODE_PREFIX}-")))
-    for kode in res.scalars().all():
-        m = pat.match(kode or "")
-        if m:
-            max_seq = max(max_seq, int(m.group(1)))
-    return dist_index, dist_reason, existing, max_seq, id_to_kode, kode_to_nama
+    return dist_index, dist_reason, existing, id_to_kode, kode_to_nama
 
 
 def print_dist_table(plan: Plan, rows: list[Row], dist_index: dict, id_to_kode: dict, kode_to_nama: dict):
@@ -443,12 +433,46 @@ def print_dist_table(plan: Plan, rows: list[Row], dist_index: dict, id_to_kode: 
         print(f"  {kode:<12} {kode_to_nama.get(kode, '?')[:42]:<42} {csv_rows[did]:>6} {masuk.get(did, 0):>7}")
 
 
-async def insert_outlets(session, plan: Plan, start_seq: int, id_to_kode: dict) -> list[dict]:
-    seq = start_seq
+async def update_names(session, plan: Plan, dist_index: dict) -> int:
+    """--update: samakan nama outlet berkode yang sudah ada dengan CSV."""
+    names: dict = defaultdict(dict)  # (distributor, kode) -> {key nama: nama}
+    for r in plan.rows_by_line.values():
+        did = dist_index.get(r.dist_key)
+        if did is not None and r.kode and r.nama:
+            names[(did, r.kode)][r.nama_key] = r.nama
+
+    res = await session.execute(select(Outlet).where(getattr(Outlet, KODE_DIST_ATTR).is_not(None)))
+    changed = 0
+    for outlet in res.scalars().all():
+        found = names.get((outlet.distributor_id, norm_kode(getattr(outlet, KODE_DIST_ATTR))), {})
+        if len(found) != 1:  # tidak ada di CSV, atau satu kode punya beberapa nama
+            continue
+        nama = next(iter(found.values()))
+        if outlet.nama_toko == nama[:MAX_NAMA_TOKO]:
+            continue
+        if outlet.pemilik_toko == outlet.nama_toko[:MAX_PEMILIK]:
+            outlet.pemilik_toko = nama[:MAX_PEMILIK]
+        outlet.nama_toko = nama[:MAX_NAMA_TOKO]
+        session.add(outlet)
+        changed += 1
+    return changed
+
+
+async def insert_outlets(session, plan: Plan, id_to_kode: dict) -> list[dict]:
+    # Ambil nomor awal tiap distributor lewat generator aplikasi (sekaligus mengunci
+    # baris distributornya), lalu lanjutkan penomoran di memori.
+    next_code: dict = {}
+    for did in sorted({d for d, _ in plan.inserts}, key=lambda d: id_to_kode[d]):
+        prefix, _, seq = (await generate_kode_outlet(session, did)).rpartition("-")
+        next_code[did] = [f"{prefix}-", int(seq)]
+
     batch, inserted = [], []
     for did, r in plan.inserts:
-        seq += 1
-        kode_sistem = f"{KODE_PREFIX}-{seq:0{KODE_WIDTH}d}"
+        prefix, seq = next_code[did]
+        if seq >= 10 ** OUTLET_SEQ_WIDTH:
+            raise ValueError(f"Nomor urut untuk '{prefix}' sudah penuh.")
+        kode_sistem = f"{prefix}{seq:0{OUTLET_SEQ_WIDTH}d}"
+        next_code[did][1] = seq + 1
         batch.append(Outlet(**{
             "distributor_id": did,
             "kode_outlet": kode_sistem,
@@ -480,6 +504,7 @@ async def main(argv=None) -> int:
     ap.add_argument("--csv", required=True, type=Path, help="CSV outlet STT")
     ap.add_argument("--dist-map", required=True, type=Path, help="CSV pemetaan nama_csv -> kode_distributor")
     ap.add_argument("--dry-run", action="store_true", help="hitung dan buat laporan tanpa menulis ke database")
+    ap.add_argument("--update", action="store_true", help="timpa nama outlet berkode yang sudah ada")
     ap.add_argument("--by", default=None, help="username pelaksana (dicatat di manifest)")
     ap.add_argument("--skip-name-check", action="store_true",
                     help="lanjut walau nama distributor di database tidak cocok dengan file pemetaan")
@@ -494,7 +519,7 @@ async def main(argv=None) -> int:
 
     inserted: list[dict] = []
     async with AsyncSessionLocal() as session:
-        dist_index, dist_reason, existing, max_seq, id_to_kode, kode_to_nama = await load_db_state(session, dist_map)
+        dist_index, dist_reason, existing, id_to_kode, kode_to_nama = await load_db_state(session, dist_map)
 
         bad = check_names(expected, kode_to_nama)
         if bad:
@@ -508,9 +533,14 @@ async def main(argv=None) -> int:
             print("   (dry-run / --skip-name-check: dilanjutkan, tetapi periksa pemetaan sebelum run nyata)")
 
         plan = build_plan(rows, dist_index, existing, dist_reason)
+        if args.update:
+            jumlah = await update_names(session, plan, dist_index)
+            print(f"\nNama outlet yang {'akan ' if args.dry_run else ''}diperbarui: {jumlah}")
+            if args.dry_run:
+                await session.rollback()
         if not args.dry_run:
             try:
-                inserted = await insert_outlets(session, plan, max_seq, id_to_kode)
+                inserted = await insert_outlets(session, plan, id_to_kode)
                 await session.commit()
             except Exception:
                 await session.rollback()

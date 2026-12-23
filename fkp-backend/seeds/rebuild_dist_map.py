@@ -50,9 +50,16 @@ def norm(s: str) -> str:
     return re.sub(r"^(PT|CV)\s+", "", s)
 
 
-def area_from_old_code(kode: str) -> str:
-    m = re.match(r"^DIST-A(\d)-\d+$", kode or "")
-    return f"AREA-0{m.group(1)}" if m else ""
+def area_from_code(kode: str) -> str:
+    """DIST-A02129 -> A02. Format lama DIST-A2-129 juga dikenali."""
+    m = re.match(r"^DIST-A(?:(\d{2})\d{3}|(\d)-\d+)$", kode or "")
+    return f"A{int(m.group(1) or m.group(2)):02d}" if m else ""
+
+
+def normalize_area(kode_area: str) -> str:
+    """Nilai lama di file pemetaan (AREA-01) -> A01."""
+    m = re.match(r"^(?:AREA-|A)(\d{1,2})$", (kode_area or "").upper())
+    return f"A{int(m.group(1)):02d}" if m else kode_area
 
 
 def read_csv(path: Path) -> list[dict]:
@@ -92,7 +99,7 @@ def main(argv=None) -> int:
     for r in maprows:
         cur = r.get("kode_distributor", "")
         exp = r.get("nama_distributor_db") or r["nama_csv"]
-        area = r.get("kode_area") or area_from_old_code(cur)
+        area = normalize_area(r.get("kode_area", "")) or area_from_code(cur)
         kode_lama = r.get("kode_lama") or cur
         note = r.get("keterangan", "")
 
