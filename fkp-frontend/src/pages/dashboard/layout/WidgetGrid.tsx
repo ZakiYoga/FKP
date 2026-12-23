@@ -55,7 +55,7 @@ export function WidgetGrid({
         return (
           <div
             key={item.id}
-            className={cn('relative min-w-0', SIZE_CLASS[item.size], editing && 'rounded-xl outline-dashed outline-2 outline-offset-2 outline-gray-600', overId === item.id && dragId !== item.id && 'outline-teal-600', dragId === item.id && 'opacity-40')}
+            className={cn('relative min-w-0', SIZE_CLASS[item.size], editing && 'rounded-xl outline-dashed outline-2 outline-offset-2 outline-line', overId === item.id && dragId !== item.id && 'outline-teal-600', dragId === item.id && 'opacity-40')}
             draggable={editing}
             onDragStart={editing ? (e) => onDragStart(e, item.id) : undefined}
             onDragOver={editing ? (e) => { e.preventDefault(); setOverId(item.id) } : undefined}
@@ -64,7 +64,7 @@ export function WidgetGrid({
             onDragEnd={() => { setDragId(null); setOverId(null) }}
           >
             {editing && (
-              <div className="absolute inset-x-2 top-2 z-10 flex items-center justify-between gap-1 rounded-lg bg-gray-950 border border-gray-600 px-1.5 py-1 text-white shadow-sm">
+              <div className="absolute inset-x-2 top-2 z-10 flex items-center justify-between gap-1 rounded-lg bg-surface border border-line px-1.5 py-1 text-content shadow-sm">
                 <span className="flex min-w-0 items-center gap-1 text-xs">
                   <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab opacity-70" aria-hidden />
                   <span className="truncate">{cfg.type === 'stat' ? 'Angka' : cfg.title}</span>
@@ -104,7 +104,7 @@ function ToolButton({ label, onClick, disabled, children }: { label: string; onC
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="rounded p-1.5 hover:bg-gray-800/20 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-30 disabled:hover:bg-transparent"
+      className="rounded p-1.5 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-teal-600 disabled:opacity-30 disabled:hover:bg-transparent"
     >
       {children}
     </button>

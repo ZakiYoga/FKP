@@ -26,14 +26,14 @@ export function WidgetShell({
   children?: ReactNode
 }) {
   return (
-    <section className={cn('flex h-full min-w-0 flex-col', '', className)}>
+    <section className={cn('flex h-full min-w-0 flex-col rounded-xl border border-line bg-surface text-content', className)}>
       {(title || action) && (
         <header className="flex items-start justify-between gap-3 px-4 pt-4">
           <div className="flex min-w-0 items-center gap-2">
-            {Icon && <Icon className="h-4 w-4 shrink-0 text-gray-500" aria-hidden />}
+            {Icon && <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden />}
             <div className="min-w-0">
-              <h2 className="truncate text-sm font-semibold text-gray-50">{title}</h2>
-              {subtitle && <p className="truncate text-xs text-gray-400">{subtitle}</p>}
+              <h2 className="truncate text-sm font-semibold text-content">{title}</h2>
+              {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
             </div>
           </div>
           {action && <div className="shrink-0">{action}</div>}
@@ -50,7 +50,7 @@ export function BodySkeleton() {
   return (
     <div className="space-y-3" aria-busy="true" aria-label="Memuat">
       {[72, 100, 56].map((w, i) => (
-        <div key={i} className="h-4 animate-pulse rounded bg-gray-700 motion-reduce:animate-none" style={{ width: `${w}%` }} />
+        <div key={i} className="h-4 animate-pulse rounded bg-subtle motion-reduce:animate-none" style={{ width: `${w}%` }} />
       ))}
     </div>
   )
@@ -58,10 +58,10 @@ export function BodySkeleton() {
 
 export function EmptyState({ text = 'Belum ada data', hint }: { text?: string; hint?: string }) {
   return (
-    <div className="flex h-full min-h-28 flex-col items-center justify-center gap-1 text-center text-gray-500">
+    <div className="flex h-full min-h-28 flex-col items-center justify-center gap-1 text-center text-muted">
       <Inbox className="h-5 w-5" aria-hidden />
-      <p className="text-sm text-gray-400">{text}</p>
-      {hint && <p className="max-w-64 text-xs text-gray-400">{hint}</p>}
+      <p className="text-sm text-muted">{text}</p>
+      {hint && <p className="max-w-64 text-xs text-muted">{hint}</p>}
     </div>
   )
 }
@@ -81,10 +81,10 @@ export function StatusBadge({ status, className }: { status: FkpStatusCode; clas
 }
 
 const SLA_STYLE: Record<SlaState, string> = {
-  ok: 'text-gray-400',
-  none: 'text-gray-400',
-  warn: 'text-amber-300 bg-amber-500/15',
-  late: 'text-rose-300 bg-rose-500/15',
+  ok: 'text-muted',
+  none: 'text-muted',
+  warn: 'text-amber-800 dark:text-amber-300 bg-amber-500/15',
+  late: 'text-rose-800 dark:text-rose-300 bg-rose-500/15',
 }
 const SLA_NOTE: Record<SlaState, string> = { ok: '', none: '', warn: 'Mendekati SLA', late: 'Melewati SLA' }
 

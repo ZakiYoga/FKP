@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { dashboardApi } from '@/api/dashboard'
-import { toDashboardError, type DashboardApiError } from '@/api/dashboardClient2'
+import { toDashboardError, type DashboardApiError } from '@/api/dashboardClient'
 import { shiftMonth } from '@/pages/dashboard/lib/format'
 import type { CalendarFkp, DashboardRole, DashboardSummary } from '@/types/dashboard'
 

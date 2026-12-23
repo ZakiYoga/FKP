@@ -30,7 +30,7 @@ const queue = (keys: string[], size: WidgetSize = 'lg') =>
   w('queue', 'queue', 'Menunggu tindakan Anda', size, keys, { withRecent: true })
 const trendHarian = (size: WidgetSize = 'md') =>
   w('trend-harian', 'trend', 'FKP masuk dan selesai', size, 'trend_harian', { variant: 'area' })
-const trendBulanan = (size: WidgetSize = 'md') =>
+const trendBulanan = (size: WidgetSize = 'full') =>
   w('trend-bulanan', 'trend', 'Tren 6 bulan', size, 'trend_bulanan', { variant: 'bar' })
 const donut = (id: string, title: string, source: string, size: WidgetSize = 'sm', center?: string) =>
   w(id, 'donut', title, size, source, { center })
@@ -131,7 +131,7 @@ export const ROLE_LAYOUTS: Record<DashboardRole, WidgetConfig[]> = {
     ranking('top-distributor', 'Distributor dengan FKP terbanyak', 'top_distributor'),
     ranking('top-produk', 'Produk paling sering dikeluhkan', 'top_produk'),
     rating(),
-    trendBulanan('lg'),
+    trendBulanan('full'),
   ],
   rsm: [
     welcome(),
@@ -146,7 +146,7 @@ export const ROLE_LAYOUTS: Record<DashboardRole, WidgetConfig[]> = {
     bar('area', 'FKP per area', 'by_area', 'sm'),
     aging('umur', 'Lama antrian Anda menunggu', 'umur_antrian', 'sm'),
     ranking('top-distributor', 'Distributor dengan FKP terbanyak', 'top_distributor'),
-    trendBulanan('lg'),
+    trendBulanan('full'),
     rating(),
   ],
   qc: [
@@ -194,7 +194,7 @@ export const ROLE_LAYOUTS: Record<DashboardRole, WidgetConfig[]> = {
     bar('area', 'FKP per area', 'by_area', 'sm'),
     bar('keluhan', 'Jenis keluhan', 'by_jenis_keluhan', 'sm'),
     stages('direktur', 'Alur jalur Direktur', 'alur_approval_direktur', 'full'),
-    trendBulanan('lg'),
+    trendBulanan('full'),
     rating(),
     ranking('top-distributor', 'Distributor dengan FKP terbanyak', 'top_distributor'),
     aging('umur', 'Lama FKP di tahap saat ini', 'umur_fkp_aktif', 'sm'),

@@ -53,8 +53,8 @@ export function DonutCard({
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-2xl font-semibold tabular-nums text-gray-50">{fmtNumber(total)}</span>
-              <span className="text-xs text-gray-400">{center}</span>
+              <span className="text-2xl font-semibold tabular-nums text-content">{fmtNumber(total)}</span>
+              <span className="text-xs text-muted">{center}</span>
             </div>
           </div>
           <ul className="w-full min-w-0 flex-1 space-y-1">
@@ -66,12 +66,12 @@ export function DonutCard({
                     type="button"
                     onClick={() => toggle(d.key)}
                     aria-pressed={!off}
-                    className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-gray-700/50 focus-visible:outline-2 focus-visible:outline-teal-400"
+                    className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-subtle focus-visible:outline-2 focus-visible:outline-teal-400"
                   >
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: d.color, opacity: off ? 0.25 : 1 }} aria-hidden />
-                    <span className={cn('min-w-0 flex-1 truncate', off ? 'text-gray-500 line-through' : 'text-gray-300')}>{d.label}</span>
-                    <span className="tabular-nums text-gray-50">{fmtNumber(d.value)}</span>
-                    <span className="w-10 text-right text-xs tabular-nums text-gray-400">{grand ? Math.round((d.value / grand) * 100) : 0}%</span>
+                    <span className={cn('min-w-0 flex-1 truncate', off ? 'text-muted line-through' : 'text-muted')}>{d.label}</span>
+                    <span className="tabular-nums text-content">{fmtNumber(d.value)}</span>
+                    <span className="w-10 text-right text-xs tabular-nums text-muted">{grand ? Math.round((d.value / grand) * 100) : 0}%</span>
                   </button>
                 </li>
               )

@@ -55,25 +55,25 @@ export function QueueCard({
                   onClick={() => setActive(q.key)}
                   className={cn(
                     'flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-teal-400',
-                    on ? 'bg-gray-100 text-gray-900' : 'text-gray-300 hover:bg-gray-700',
+                    on ? 'bg-content text-page' : 'text-muted hover:bg-subtle',
                   )}
                 >
                   {q.label}
                   {q.variant !== 'recent' && (
-                    <span className={cn('rounded-md px-1.5 text-xs tabular-nums', on ? 'bg-gray-900/10' : q.total ? 'bg-gray-700 text-gray-300' : 'text-gray-500')}>{q.total}</span>
+                    <span className={cn('rounded-md px-1.5 text-xs tabular-nums', on ? 'bg-page/20' : q.total ? 'bg-subtle text-muted' : 'text-muted')}>{q.total}</span>
                   )}
                 </button>
               )
             })}
           </div>
-          {current?.hint && <p className="mb-2 text-xs text-gray-400">{current.hint}</p>}
+          {current?.hint && <p className="mb-2 text-xs text-muted">{current.hint}</p>}
           {!current || current.items.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-1 py-8 text-center">
               <CheckCircle2 className="h-6 w-6 text-emerald-400" aria-hidden />
-              <p className="text-sm text-gray-300">{current?.variant === 'recent' ? 'Belum ada FKP' : 'Tidak ada yang menunggu di sini'}</p>
+              <p className="text-sm text-muted">{current?.variant === 'recent' ? 'Belum ada FKP' : 'Tidak ada yang menunggu di sini'}</p>
             </div>
           ) : (
-            <ul className="-mx-2 divide-y divide-gray-700" role="tabpanel">
+            <ul className="-mx-2 divide-y divide-line" role="tabpanel">
               {current.items.map((item) => {
                 const href = itemHref(item)
                 const hours = ageHours(item.since, now)
@@ -83,26 +83,26 @@ export function QueueCard({
                       type="button"
                       disabled={!href}
                       onClick={() => href && onOpen?.(href)}
-                      className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-gray-700/50 focus-visible:outline-2 focus-visible:outline-teal-400 disabled:cursor-default"
+                      className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-subtle focus-visible:outline-2 focus-visible:outline-teal-400 disabled:cursor-default"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-sm font-medium text-gray-50">{item.nomor}</span>
+                          <span className="text-sm font-medium text-content">{item.nomor}</span>
                           {item.status && <StatusBadge status={item.status} />}
                           {item.badge && (
-                            <span className={cn('text-xs', item.badge === 'Siap ditutup' ? 'font-medium text-emerald-300' : 'text-gray-400')}>{item.badge}</span>
+                            <span className={cn('text-xs', item.badge === 'Siap ditutup' ? 'font-medium text-emerald-800 dark:text-emerald-300' : 'text-muted')}>{item.badge}</span>
                           )}
                         </span>
-                        <span className="block truncate text-sm text-gray-300">{item.judul}</span>
-                        {item.subjudul && <span className="block truncate text-xs text-gray-400">{item.subjudul}</span>}
-                        {item.blocker && <span className="block text-xs text-amber-300">Tertahan: {item.blocker}</span>}
+                        <span className="block truncate text-sm text-muted">{item.judul}</span>
+                        {item.subjudul && <span className="block truncate text-xs text-muted">{item.subjudul}</span>}
+                        {item.blocker && <span className="block text-xs text-amber-800 dark:text-amber-300">Tertahan: {item.blocker}</span>}
                       </span>
                       {current.variant === 'recent' ? (
-                        <span className="shrink-0 text-xs tabular-nums text-gray-400">{fmtAgo(item.since, now)}</span>
+                        <span className="shrink-0 text-xs tabular-nums text-muted">{fmtAgo(item.since, now)}</span>
                       ) : (
                         <AgeChip hours={hours} slaJam={item.sla_jam} />
                       )}
-                      {href && <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden />}
+                      {href && <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />}
                     </button>
                   </li>
                 )
@@ -110,7 +110,7 @@ export function QueueCard({
             </ul>
           )}
           {current && current.variant !== 'recent' && current.total > current.items.length && (
-            <button type="button" onClick={() => onOpen?.(ROUTES.fkpList)} className="mt-2 self-start text-xs font-medium text-teal-300 hover:underline focus-visible:outline-2 focus-visible:outline-teal-400">
+            <button type="button" onClick={() => onOpen?.(ROUTES.fkpList)} className="mt-2 self-start text-xs font-medium text-teal-800 dark:text-teal-300 hover:underline focus-visible:outline-2 focus-visible:outline-teal-400">
               Menampilkan {current.items.length} terlama dari {current.total}. Lihat semua
             </button>
           )}

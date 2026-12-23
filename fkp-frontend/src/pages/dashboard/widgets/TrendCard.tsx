@@ -22,7 +22,7 @@ export function TrendCard({
   const reduce = useReducedMotion()
   const points = data?.points ?? []
   const fmt = (v: unknown) => fmtKpi(Number(v), unit)
-  const axis = { fontSize: 11, fill: '#9ca3af' } as const
+  const axis = { fontSize: 11, fill: 'var(--mantine-color-dimmed)' } as const
   const common = { data: points, margin: { top: 8, right: 8, left: unit === 'rupiah' ? 8 : -20, bottom: 0 } }
 
   return (
@@ -34,7 +34,7 @@ export function TrendCard({
           <ResponsiveContainer width="100%" height="100%">
             {variant === 'area' ? (
               <AreaChart {...common}>
-                <CartesianGrid vertical={false} stroke="#374151" />
+                <CartesianGrid vertical={false} stroke="var(--mantine-color-default-border)" />
                 <XAxis dataKey="label" tick={axis} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={18} />
                 <YAxis allowDecimals={false} tick={axis} axisLine={false} tickLine={false} tickFormatter={(v) => (unit === 'rupiah' ? fmtKpi(Number(v), 'rupiah') : String(v))} />
                 <Tooltip formatter={fmt} />
@@ -45,10 +45,10 @@ export function TrendCard({
               </AreaChart>
             ) : (
               <BarChart {...common}>
-                <CartesianGrid vertical={false} stroke="#374151" />
+                <CartesianGrid vertical={false} stroke="var(--mantine-color-default-border)" />
                 <XAxis dataKey="label" tick={axis} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={18} />
                 <YAxis allowDecimals={false} tick={axis} axisLine={false} tickLine={false} tickFormatter={(v) => (unit === 'rupiah' ? fmtKpi(Number(v), 'rupiah') : String(v))} />
-                <Tooltip cursor={{ fill: '#374151' }} formatter={fmt} />
+                <Tooltip cursor={{ fill: 'var(--mantine-color-default-hover)' }} formatter={fmt} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
                 {data.series.map((s) => (
                   <Bar key={s.key} dataKey={s.key} name={s.label} fill={TONE_HEX[s.tone]} radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={!reduce} />

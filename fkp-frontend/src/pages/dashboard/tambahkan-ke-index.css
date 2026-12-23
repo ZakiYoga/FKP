@@ -1,0 +1,8 @@
+@theme inline {
+  --color-page: var(--mantine-color-body);
+  --color-surface: var(--app-surface, var(--mantine-color-default));
+  --color-content: var(--mantine-color-text);
+  --color-muted: var(--mantine-color-dimmed);
+  --color-line: var(--mantine-color-default-border);
+  --color-subtle: color-mix(in srgb, var(--mantine-color-text) 8%, transparent);
+}

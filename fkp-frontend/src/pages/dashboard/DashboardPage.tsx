@@ -76,7 +76,7 @@ export function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className={cn('text-lg font-semibold', '')}>Dashboard</h1>
-          {USE_DASHBOARD_MOCK && <p className="text-xs text-amber-300">Memakai data contoh, bukan data sebenarnya.</p>}
+          {USE_DASHBOARD_MOCK && <p className="text-xs text-amber-800 dark:text-amber-300">Memakai data contoh, bukan data sebenarnya.</p>}
         </div>
         <div className="flex flex-wrap items-end gap-2">
           {USE_DASHBOARD_MOCK && (
@@ -99,7 +99,7 @@ export function DashboardPage() {
             aria-pressed={editing}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400',
-              editing ? 'bg-gray-100 text-gray-900' : 'border border-gray-600 text-gray-200 hover:bg-gray-700',
+              editing ? 'bg-content text-page' : 'border border-line text-content hover:bg-subtle',
             )}
           >
             {editing ? <Check className="h-4 w-4" aria-hidden /> : <LayoutGrid className="h-4 w-4" aria-hidden />}
@@ -112,7 +112,7 @@ export function DashboardPage() {
         <InlineAlert tone="rose" icon={AlertCircle} title={q.error?.code === 'forbidden' ? 'Akses dashboard ditolak' : 'Data dashboard gagal dimuat'}>
           <span className="mr-2">{q.error?.message ?? 'Periksa koneksi, lalu coba lagi.'}</span>
           {q.error?.retryable !== false && (
-            <button type="button" className="font-medium text-gray-50 underline" onClick={() => void q.refetch()}>
+            <button type="button" className="font-medium text-content underline" onClick={() => void q.refetch()}>
               Muat ulang
             </button>
           )}
@@ -123,7 +123,7 @@ export function DashboardPage() {
         <InlineAlert tone="amber" icon={AlertCircle} title="Grafik dan angka periode gagal dimuat">
           <span className="mr-2">{qa.error?.message}</span>
           {qa.error?.retryable !== false && (
-            <button type="button" className="font-medium text-gray-50 underline" onClick={() => void qa.refetch()}>
+            <button type="button" className="font-medium text-content underline" onClick={() => void qa.refetch()}>
               Coba lagi
             </button>
           )}
@@ -137,25 +137,25 @@ export function DashboardPage() {
       )}
 
       {editing && (
-        <div className="rounded-xl border border-dashed border-gray-600 bg-gray-800 p-3 text-sm">
-          <p className="text-gray-300">Seret kartu untuk memindahkan. Di layar sentuh, pakai tombol panah. Pengaturan tersimpan di perangkat ini untuk role {ROLE_META[role].label}.</p>
+        <div className="rounded-xl border border-dashed border-line bg-surface p-3 text-sm">
+          <p className="text-muted">Seret kartu untuk memindahkan. Di layar sentuh, pakai tombol panah. Pengaturan tersimpan di perangkat ini untuk role {ROLE_META[role].label}.</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {hidden.length === 0 ? (
-              <span className="text-gray-400">Tidak ada kartu tersembunyi.</span>
+              <span className="text-muted">Tidak ada kartu tersembunyi.</span>
             ) : (
               hidden.map((h) => (
                 <button
                   key={h.id}
                   type="button"
                   onClick={() => layout.setHidden(h.id, false)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-gray-700 px-2.5 py-1 text-gray-300 hover:bg-gray-700/50 focus-visible:outline-2 focus-visible:outline-teal-400"
+                  className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-muted hover:bg-subtle focus-visible:outline-2 focus-visible:outline-teal-400"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden />
                   {layout.cfgById.get(h.id)?.type === 'stat' ? `Angka: ${ctx.view?.kpis[String(layout.cfgById.get(h.id)?.source)]?.label ?? h.id}` : layout.cfgById.get(h.id)?.title}
                 </button>
               ))
             )}
-            <button type="button" onClick={layout.reset} className="ml-auto inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-gray-300 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-teal-400">
+            <button type="button" onClick={layout.reset} className="ml-auto inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-muted hover:bg-subtle focus-visible:outline-2 focus-visible:outline-teal-400">
               <RotateCcw className="h-3.5 w-3.5" aria-hidden />
               Kembalikan ke bawaan
             </button>

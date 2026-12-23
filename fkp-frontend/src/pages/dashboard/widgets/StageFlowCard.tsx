@@ -15,7 +15,7 @@ export function StageFlowCard({ title, data, loading }: { title: string; data?: 
         <EmptyState />
       ) : (
         <div className="space-y-4">
-          <div className="flex h-2 overflow-hidden rounded-full bg-gray-700" aria-hidden>
+          <div className="flex h-2 overflow-hidden rounded-full bg-subtle" aria-hidden>
             {data.map((d) =>
               d.value ? <div key={d.key} style={{ width: `${(d.value / total) * 100}%`, background: TONE_HEX[d.tone ?? 'slate'] }} /> : null,
             )}
@@ -24,13 +24,13 @@ export function StageFlowCard({ title, data, loading }: { title: string; data?: 
             {data.map((d, i) => {
               const t = TONE_CLASS[d.tone ?? 'slate']
               return (
-                <li key={d.key} className={`rounded-lg border px-3 py-2 ${d.value ? t.border : 'border-gray-700'} ${d.value ? t.soft : 'bg-gray-800'}`}>
-                  <p className={`text-xl font-semibold tabular-nums ${d.value ? t.text : 'text-gray-500'}`}>{fmtNumber(d.value)}</p>
-                  <p className="text-xs text-gray-300">
+                <li key={d.key} className={`rounded-lg border px-3 py-2 ${d.value ? t.border : 'border-line'} ${d.value ? t.soft : 'bg-surface'}`}>
+                  <p className={`text-xl font-semibold tabular-nums ${d.value ? t.text : 'text-muted'}`}>{fmtNumber(d.value)}</p>
+                  <p className="text-xs text-muted">
                     <span className="sr-only">Tahap {i + 1}: </span>
                     {d.label}
                   </p>
-                  {d.hint && <p className="text-xs text-gray-400">{d.hint}</p>}
+                  {d.hint && <p className="text-xs text-muted">{d.hint}</p>}
                 </li>
               )
             })}

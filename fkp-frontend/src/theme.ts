@@ -1,14 +1,6 @@
 // src/theme.ts
 import { createTheme, Button, Input, Select, rem, Modal, Card } from '@mantine/core'
-import type { MantineColorsTuple } from '@mantine/core'
-
-/**
- * SUMBER TUNGGAL warna brand/secondary. Ganti warna cukup di tuple di bawah.
- * src/index.css membaca lewat var(--mantine-color-brand-*) (@theme inline).
- * - radius -> --control-radius (0.5rem = 8px = radius "md" Mantine)
- * - tinggi -> btn-sm / btn-md / btn-lg dan --control-h (2.5rem = 40px)
- * - font   -> --font-sans / --font-mono
- */
+import type { CSSVariablesResolver, MantineColorsTuple } from '@mantine/core'
 
 // Brand — indeks 0..9 = brand-50..900 (500 = #1C4D8D di indeks 5)
 const brand: MantineColorsTuple = [
@@ -38,6 +30,19 @@ const secondary: MantineColorsTuple = [
   '#276F8B', // 9 = 900
 ]
 
+const dark: MantineColorsTuple = [
+  '#E8EEF7', // 0 teks utama
+  '#C5D0E0', // 1
+  '#9AAAC2', // 2 teks dimmed
+  '#6B7C98', // 3 placeholder
+  '#2A3B5C', // 4 border
+  '#1B2A47', // 5 hover
+  '#0F1B33', // 6 card/input
+  '#00081A', // 7 background halaman
+  '#000614', // 8
+  '#00040D', // 9
+]
+
 const FOCUS_COLOR = 'var(--mantine-color-brand-4)'
 
 // Ukuran kontrol, sama dengan btn-sm/md/lg di index.css
@@ -57,8 +62,9 @@ const getSize = (size: unknown): ControlSize =>
 export const theme = createTheme({
   // ===== Warna =====
   primaryColor: 'brand',
-  colors: { brand, secondary },
-  primaryShade: { light: 5, dark: 4 },
+  colors: { brand, secondary, dark },
+  primaryShade: { light: 5, dark: 5 },
+  autoContrast: true,
   black: '#0B1E40',
   white: '#ffffff',
   focusRing: 'auto',
@@ -184,5 +190,18 @@ export const theme = createTheme({
         header: { borderBottom: '1px solid var(--mantine-color-default-border)' },
       },
     }),
+  },
+})
+
+export const cssVariablesResolver: CSSVariablesResolver = (t) => ({
+  variables: {},
+  light: {
+    '--mantine-color-body': '#f9fafb',
+    '--mantine-color-text': '#111827',
+    '--mantine-color-dimmed': '#4b5563',
+    '--app-surface': t.white,
+  },
+  dark: {
+    '--app-surface': t.colors.dark[6],
   },
 })

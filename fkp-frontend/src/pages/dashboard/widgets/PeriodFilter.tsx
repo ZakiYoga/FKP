@@ -35,12 +35,12 @@ export function PeriodFilter({ value, onChange }: { value: PeriodState; onChange
       onClick={() => setOpen((o) => !o)}
       aria-haspopup="dialog"
       aria-expanded={open}
-      className="inline-flex items-center gap-2 rounded-lg border border-gray-600 bg-gray-800 px-3 py-1.5 text-sm text-gray-200 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
+      className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-content hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
     >
-      <CalendarRange className="h-4 w-4 text-gray-500" aria-hidden />
+      <CalendarRange className="h-4 w-4 text-muted" aria-hidden />
       <span className="font-medium">{choiceLabel}</span>
-      <span className="hidden text-gray-400 sm:inline">{periodLabel(value.periode)}</span>
-      <ChevronDown className="h-4 w-4 text-gray-500" aria-hidden />
+      <span className="hidden text-muted sm:inline">{periodLabel(value.periode)}</span>
+      <ChevronDown className="h-4 w-4 text-muted" aria-hidden />
     </button>
   )
 
@@ -97,7 +97,7 @@ function PeriodPanel({ value, onApply }: { value: PeriodState; onApply: (s: Peri
                 aria-pressed={on}
                 className={cn(
                   'flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-sm focus-visible:outline-2 focus-visible:outline-teal-400',
-                  on ? 'bg-gray-100 text-gray-900' : 'text-gray-300 hover:bg-gray-700',
+                  on ? 'bg-content text-page' : 'text-muted hover:bg-subtle',
                 )}
               >
                 {p.label}
@@ -109,20 +109,20 @@ function PeriodPanel({ value, onApply }: { value: PeriodState; onApply: (s: Peri
       </ul>
 
       <div>
-        <p className="mb-1 text-sm font-medium text-gray-100">Atau pilih tanggal sendiri</p>
-        <p className="mb-2 text-xs text-gray-400" aria-live="polite">
+        <p className="mb-1 text-sm font-medium text-content">Atau pilih tanggal sendiri</p>
+        <p className="mb-2 text-xs text-muted" aria-live="polite">
           {anchor ? `Mulai ${fmtShort(anchor, true)}. Sekarang pilih tanggal akhir (maksimal ${MAX_PERIOD_DAYS} hari).` : 'Klik tanggal awal, lalu klik tanggal akhir.'}
         </p>
         <div className="mb-1 flex items-center justify-between">
-          <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Bulan sebelumnya" className="rounded-md p-1.5 text-gray-400 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-teal-400">
+          <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Bulan sebelumnya" className="rounded-md p-1.5 text-muted hover:bg-subtle focus-visible:outline-2 focus-visible:outline-teal-400">
             <ChevronLeft className="h-4 w-4" aria-hidden />
           </button>
-          <span className="text-sm font-medium text-gray-100">{monthLabel(month)}</span>
-          <button type="button" disabled={month >= monthKeyOf(Date.now())} onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Bulan berikutnya" className="rounded-md p-1.5 text-gray-400 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-teal-400 disabled:opacity-30">
+          <span className="text-sm font-medium text-content">{monthLabel(month)}</span>
+          <button type="button" disabled={month >= monthKeyOf(Date.now())} onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Bulan berikutnya" className="rounded-md p-1.5 text-muted hover:bg-subtle focus-visible:outline-2 focus-visible:outline-teal-400 disabled:opacity-30">
             <ChevronRight className="h-4 w-4" aria-hidden />
           </button>
         </div>
-        <div className="grid grid-cols-7 text-center text-xs text-gray-400" aria-hidden>
+        <div className="grid grid-cols-7 text-center text-xs text-muted" aria-hidden>
           {DAY_SHORT.map((d) => (
             <span key={d} className="py-1">{d}</span>
           ))}
@@ -145,10 +145,10 @@ function PeriodPanel({ value, onApply }: { value: PeriodState; onApply: (s: Peri
                 onFocus={() => anchor && setHover(c.key)}
                 className={cn(
                   'flex h-9 items-center justify-center text-sm tabular-nums focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-teal-400 disabled:cursor-not-allowed',
-                  !c.inMonth && 'text-gray-600',
-                  c.inMonth && !inRange && !off && 'text-gray-100 hover:bg-gray-700',
-                  off && 'text-gray-600 line-through',
-                  inRange && !edge && 'bg-teal-400/15 text-teal-100',
+                  !c.inMonth && 'text-muted/60',
+                  c.inMonth && !inRange && !off && 'text-content hover:bg-subtle',
+                  off && 'text-muted/60 line-through',
+                  inRange && !edge && 'bg-teal-400/15 text-teal-800 dark:text-teal-100',
                   edge && 'rounded-lg bg-teal-400 font-medium text-gray-900',
                   c.key === today && !edge && 'font-semibold underline underline-offset-4',
                 )}
@@ -159,7 +159,7 @@ function PeriodPanel({ value, onApply }: { value: PeriodState; onApply: (s: Peri
           })}
         </div>
         {anchor && (
-          <button type="button" onClick={() => { setAnchor(null); setHover(null) }} className="mt-2 text-xs font-medium text-gray-300 underline focus-visible:outline-2 focus-visible:outline-teal-400">
+          <button type="button" onClick={() => { setAnchor(null); setHover(null) }} className="mt-2 text-xs font-medium text-muted underline focus-visible:outline-2 focus-visible:outline-teal-400">
             Batal memilih tanggal
           </button>
         )}

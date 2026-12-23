@@ -14,16 +14,16 @@ export function RankingCard({ title, data, loading }: { title: string; data?: Ra
           {data.map((d, i) => (
             <li key={d.key}>
               <div className="flex items-baseline justify-between gap-3">
-                <p className="min-w-0 truncate text-sm text-gray-100">
-                  <span className="mr-2 tabular-nums text-gray-500">{i + 1}</span>
+                <p className="min-w-0 truncate text-sm text-content">
+                  <span className="mr-2 tabular-nums text-muted">{i + 1}</span>
                   {d.label}
                 </p>
-                <p className="shrink-0 text-sm font-medium tabular-nums text-gray-50">{fmtKpi(d.value, d.unit ?? 'angka')}</p>
+                <p className="shrink-0 text-sm font-medium tabular-nums text-content">{fmtKpi(d.value, d.unit ?? 'angka')}</p>
               </div>
-              <div className="mt-1 h-1.5 rounded-full bg-gray-700" aria-hidden>
+              <div className="mt-1 h-1.5 rounded-full bg-subtle" aria-hidden>
                 <div className="h-full rounded-full bg-teal-400" style={{ width: `${(d.value / max) * 100}%` }} />
               </div>
-              {(d.sublabel || d.secondary) && <p className="mt-0.5 text-xs text-gray-400">{[d.sublabel, d.secondary].filter(Boolean).join(', ')}</p>}
+              {(d.sublabel || d.secondary) && <p className="mt-0.5 text-xs text-muted">{[d.sublabel, d.secondary].filter(Boolean).join(', ')}</p>}
             </li>
           ))}
         </ol>

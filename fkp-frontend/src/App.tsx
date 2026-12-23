@@ -6,12 +6,16 @@ import { MantineProvider } from '@mantine/core'
 import { Notifications } from '@mantine/notifications'
 import { queryClient } from '@/lib/queryClient'
 import { router } from '@/lib/router'
-import { theme } from '@/theme'
+import { theme, cssVariablesResolver } from '@/theme'
 
 export default function App() {
   return (
     <>
-      <MantineProvider theme={theme} defaultColorScheme="auto">
+      <MantineProvider
+        theme={theme}
+        cssVariablesResolver={cssVariablesResolver}
+        defaultColorScheme="auto"
+      >
         <Notifications position="top-right" zIndex={9999} />
         <QueryClientProvider client={queryClient}>
           <RouterProvider router={router} />
