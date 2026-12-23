@@ -3,7 +3,6 @@ import type {
   SampleShipment,
   SampleCreatePayload,
   SampleReceivePayload,
-  SampleExaminePayload,
   SampleCancelPayload,
   FkpAttachment,
 } from '@/types'
@@ -57,10 +56,11 @@ export const sampleApi = {
   },
 
   // under_qc_review → examined — Aktor: qc
-  examine: async (fkpId: string, sampleId: string, data: SampleExaminePayload): Promise<SampleShipment> => {
-    const res = await api.post<SampleShipment>(`/fkp/${fkpId}/samples/${sampleId}/examine`, data)
-    return res.data
-  },
+  // Tanpa body: hasil uji dicatat lewat PATCH /api/fkp/{id}/investigasi-qc.
+  examine: async (fkpId: string, sampleId: string): Promise<SampleShipment> => {
+    const res = await api.post<SampleShipment>(`/fkp/${fkpId}/samples/${sampleId}/examine`)
+     return res.data
+   },
 
   // → cancelled — Aktor & guard status berbeda-beda per role, lihat §4.4 dokumen:
   //   admin_ho/superadmin: status manapun (non-terminal)

@@ -1,14 +1,12 @@
 import { useState } from 'react'
-import { Flame, ClipboardCheck } from 'lucide-react'
+import { Flame } from 'lucide-react'
 import { PemusnahanTukarBarangTab } from '@/pages/documents/PemusnahanTukarBarangTab'
-import { BapkpTab } from '@/pages/documents/BapkpTab'
 import PageHeader from '@/components/ui/PageHeader'
 
-type BaTabKey = 'pemusnahan' | 'bapkp'
+type BaTabKey = 'pemusnahan'
 
 const TABS: { key: BaTabKey; label: string; icon: typeof Flame }[] = [
   { key: 'pemusnahan', label: 'Pemusnahan & Tukar Barang', icon: Flame },
-  { key: 'bapkp', label: 'Pemeriksaan Keluhan Pelanggan (QC)', icon: ClipboardCheck },
 ]
 
 export function BaManualPage() {
@@ -18,7 +16,10 @@ export function BaManualPage() {
     <div className="mx-auto space-y-6 animate-fade-in">
 
       {/* Header */}
-      <PageHeader title="Buat Berita Acara" description="Pilih jenis Berita Acara yang ingin diterbitkan" />
+      <PageHeader
+        title="Buat Berita Acara"
+        description="Pilih jenis Berita Acara yang ingin diterbitkan"
+      />
 
       {/* Tab switcher */}
       <div className="flex gap-2 border-b border-gray-200">
@@ -43,7 +44,6 @@ export function BaManualPage() {
 
       {/* Konten tab aktif */}
       {activeTab === 'pemusnahan' && <PemusnahanTukarBarangTab />}
-      {activeTab === 'bapkp' && <BapkpTab />}
     </div>
   )
 }

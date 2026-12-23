@@ -29,7 +29,7 @@ function FkpItemCard({ item, idx, canDelete, onDelete, attachments, products }: 
     <div className="p-4 rounded-xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-2xs space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div className="flex w-full border-gray-100 dark:border-gray-700 items-center border-b pb-4 gap-3">
-          <div className="w-7 h-7 rounded-full bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">{idx + 1}</div>
+          <div className="w-7 h-7 rounded-full dark:text-secondary-100 text-secondary-900 dark:bg-secondary-700 bg-secondary-300 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">{idx + 1}</div>
           <div>
             <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{namaProduk}</p>
             {produk && <p className="text-xs text-gray-400 dark:text-gray-500 font-mono">{produk.kode_produk}</p>}
@@ -180,7 +180,7 @@ function FkpItemCard({ item, idx, canDelete, onDelete, attachments, products }: 
 
       {item.status_item === 'ditolak' && item.alasan_penolakan && (
         <p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-sm px-2 py-1.5">
-          ❌ Ditolak QC: {item.alasan_penolakan}
+          Ditolak QC: {item.alasan_penolakan}
         </p>
       )}
     </div>

@@ -377,7 +377,7 @@ export function AttachmentGrid({ attachments, cols = 4 }: AttachmentGridProps) {
             title={getTipeLabel(att.tipe_dokumen)}
           >
             {/* Thumbnail */}
-            <div className="aspect-square relative overflow-hidden rounded-lg border border-gray-200
+            <div className="aspect-square relative overflow-hidden rounded-lg border border-gray-200 dark:border-gray-600
                             group-hover:border-brand-300 transition-colors">
               {/* [FIX #6] thumbnail grid utama */}
               <AuthenticatedImage
@@ -397,7 +397,7 @@ export function AttachmentGrid({ attachments, cols = 4 }: AttachmentGridProps) {
             {/* Tipe dokumen badge */}
             {att.tipe_dokumen && (
               <span className="text-[10px] text-center px-1.5 py-0.5 rounded truncate
-                   leading-tight w-full font-medium bg-gray-100 text-gray-600">
+                   leading-tight w-full font-medium bg-gray-100 dark:bg-gray-700/80 text-gray-600 dark:text-gray-100">
                 {getTipeLabel(att.tipe_dokumen)}
               </span>
             )}

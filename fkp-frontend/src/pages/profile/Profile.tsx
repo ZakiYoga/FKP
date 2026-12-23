@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Center, Loader, Paper, Tabs, Text } from '@mantine/core'
-import { Building2, Lock, Store, User } from 'lucide-react'
+import { Building2, Lock, Store, User, UserCircle } from 'lucide-react'
 import PageHeader from '@/components/ui/PageHeader'
 import { useAuthStore } from '@/store/authStore'
 import { useChangePassword } from '@/hooks/useAuth'
@@ -15,6 +15,7 @@ import { SecuritySection } from '@/components/profile/SecuritySection'
 import { OutletSection } from '@/components/profile/OutletSection'
 import { DistributorSection } from '@/components/profile/DistributorSection'
 import { useChangeEmail, useSendVerification } from '@/hooks/useAuthRecovery'
+import { EmailVerificationBanner } from '@/components/layout/EmailVerificationBanner'
 
 // Tab Outlet dan Distributor hanya tampil untuk role terkait.
 // Siapa yang boleh mengedit ditentukan BE lewat can_edit, bukan di sini.
@@ -96,6 +97,7 @@ export default function Profile() {
         description="Kelola detail profil, informasi kontak, dan keamanan akun Anda."
       />
 
+
       {/* keepMounted=false: section (dan query-nya) baru jalan saat tab dibuka */}
       <Tabs
         defaultValue="profile"
@@ -106,7 +108,7 @@ export default function Profile() {
         <Paper withBorder p="xs" w={220} style={{ alignSelf: 'flex-start', flexShrink: 0 }}>
           <Tabs.List>
             <Tabs.Tab value="profile" leftSection={<User size={16} />}>
-              Profile
+              Profil
             </Tabs.Tab>
             <Tabs.Tab value="security" leftSection={<Lock size={16} />}>
               Keamanan

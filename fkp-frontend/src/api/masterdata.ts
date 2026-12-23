@@ -3,7 +3,7 @@ import type {
   Distributor, Outlet, Product, ProductClass, Area, Provinsi,
   DistributorDetail, DistributorSelfUpdate
 } from '@/types'
-import type { OutletCreate, OutletUpdate, OutletDetail, OutletSelfUpdate } from '@/types/outlet'
+import type { OutletCreate, OutletUpdate, OutletDetail, OutletSelfUpdate, UserBrief } from '@/types/outlet'
 
 const OUTLET_SELF_FIELDS = [
   'nama_toko', 'pemilik_toko', 'tipe_toko', 'alamat_lengkap', 'no_hp',
@@ -81,7 +81,6 @@ export const distributorApi = {
   },
   create: async (data: {
     area_id: string
-    kode_distributor: string
     nama_perusahaan: string
     pemilik: string
     no_telepon?: string | null
@@ -104,8 +103,15 @@ export const distributorApi = {
     status: string
     kelurahan_id: number | null
     npwp: string | null
+    pic_user_id: string | null
   }>): Promise<Distributor> => {
     const res = await api.put<Distributor>(`/distributors/${id}`, data)
+    return res.data
+  },
+  assignableUsers: async (areaId: string): Promise<UserBrief[]> => {
+    const res = await api.get<UserBrief[]>('/distributors/assignable-users', {
+      params: { area_id: areaId },
+    })
     return res.data
   },
   deactivate: async (id: string): Promise<{ message: string }> => {
@@ -136,10 +142,17 @@ export const outletApi = {
     return res.data
   },
   create: (data: OutletCreate) =>
-    api.post<Outlet>('/outlets', data).then((r) => r.data),
+    api.post<Outlet>('/outlets/', data).then((r) => r.data),
 
   update: (id: string, data: OutletUpdate) =>
     api.put<Outlet>(`/outlets/${id}`, data).then((r) => r.data),
+
+  assignableUsers: async (distributorId: string): Promise<UserBrief[]> => {
+    const res = await api.get<UserBrief[]>('/outlets/assignable-users', {
+      params: { distributor_id: distributorId },
+    })
+    return res.data
+  },
 
   deactivate: async (id: string): Promise<{ message: string }> => {
     const res = await api.delete<{ message: string }>(`/outlets/${id}`)

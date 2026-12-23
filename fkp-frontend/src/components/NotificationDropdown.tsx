@@ -25,6 +25,7 @@ import {
     useMarkAllRead,
 } from '@/hooks/useNotifications'
 import { formatRelative } from '@/lib/utils'
+import clsx from 'clsx'
 
 interface Notification {
     id: string
@@ -82,91 +83,105 @@ function NotificationItem({
     }
 
     return (
-        <>
-            <UnstyledButton
-                component="div"
-                role="button"
-                onClick={handleClick}
-                onMouseEnter={() => setHovered(true)}
-                onMouseLeave={() => setHovered(false)}
-                w="100%"
-                style={{
-                    borderRadius: 'var(--mantine-radius-md)',
-                    background: !is_read
-                        ? 'var(--mantine-color-blue-0)'
-                        : hovered ? 'var(--mantine-color-gray-0)' : 'transparent',
-                    transition: 'background 120ms',
-                    cursor: target ? 'pointer' : 'default',
-                }}
-                p="xs"
-            >
-                <Group align="flex-start" gap="xs" wrap="nowrap">
-                    {/* Dot unread */}
-                    <Box
-                        mt={6}
-                        w={8}
-                        h={8}
-                        style={{
-                            borderRadius: '50%',
-                            background: !is_read ? 'var(--mantine-color-blue-5)' : 'transparent',
-                            flexShrink: 0,
-                        }}
-                    />
-
-                    {/* Konten */}
-                    <Box flex={1} style={{ minWidth: 0 }}>
-                        <Group justify="space-between" align="flex-start" mb={2} gap="xs" wrap="nowrap">
-                            <Text
-                                size="xs"
-                                fw={!is_read ? 600 : 400}
-                                c={!is_read ? 'gray.9' : 'gray.6'}
-                                truncate
-                                style={{ flex: 1 }}
-                            >
-                                {judul}
-                            </Text>
-                            <Badge
-                                size="xs"
-                                color={tipeConf.color}
-                                variant="light"
-                                style={{ flexShrink: 0 }}
-                            >
-                                {tipeConf.label}
-                            </Badge>
-                        </Group>
-
-                        <Text size="xs" c="dimmed" lineClamp={2} lh={1.4}>
-                            {pesan}
-                        </Text>
-
-                        <Group justify="space-between" align="center" mt={4} gap="xs">
-                            {nomor_fkp && (
-                                <Badge size="xs" variant="light" color="blue" radius="sm">
-                                    {nomor_fkp}
-                                </Badge>
-                            )}
-                            <Text size="10px" c="dimmed" ml="auto">
-                                {formatRelative(created_at)}
-                            </Text>
-                        </Group>
-                    </Box>
-
-                    {/* Tombol mark read — muncul saat hover */}
-                    {!is_read && (
-                        <ActionIcon
-                            onClick={(e) => { e.stopPropagation(); onMarkRead([id]) }}
-                            size="sm"
-                            variant="subtle"
-                            color="blue"
-                            title="Tandai sudah dibaca"
-                            style={{ opacity: hovered ? 1 : 0, transition: 'opacity 150ms', flexShrink: 0 }}
-                        >
-                            <Check size={12} />
-                        </ActionIcon>
+        <UnstyledButton
+            component="div"
+            role="button"
+            onClick={handleClick}
+            onMouseEnter={() => setHovered(true)}
+            onMouseLeave={() => setHovered(false)}
+            w="100%"
+            className={clsx(
+                'rounded-md transition-colors duration-150',
+                !is_read
+                    ? 'bg-blue-50 dark:bg-blue-950/40'
+                    : hovered
+                        ? 'bg-gray-50 dark:bg-gray-700/50'
+                        : 'bg-transparent',
+                target ? 'cursor-pointer' : 'cursor-default',
+            )}
+            p="xs"
+        >
+            <Group align="flex-start" gap="xs" wrap="nowrap">
+                {/* Dot unread */}
+                <Box
+                    mt={6}
+                    w={8}
+                    h={8}
+                    className={clsx(
+                        'shrink-0 rounded-full',
+                        !is_read ? 'bg-blue-500' : 'bg-transparent',
                     )}
-                </Group>
-            </UnstyledButton>
-        </>
+                />
+
+                {/* Konten */}
+                <Box flex={1} className="min-w-0">
+                    <Group justify="space-between" align="flex-start" mb={2} gap="xs" wrap="nowrap">
+                        <Text
+                            size="xs"
+                            fw={!is_read ? 600 : 400}
+                            truncate
+                            className={clsx(
+                                'flex-1',
+                                !is_read
+                                    ? 'text-gray-900 dark:text-gray-100'
+                                    : 'text-gray-700 dark:text-gray-300',
+                            )}
+                        >
+                            {judul}
+                        </Text>
+                        <Badge
+                            size="xs"
+                            color={tipeConf.color}
+                            variant="light"
+                            className="shrink-0"
+                        >
+                            {tipeConf.label}
+                        </Badge>
+                    </Group>
+
+                    <Text
+                        size="xs"
+                        lineClamp={2}
+                        lh={1.4}
+                        className="text-gray-500 dark:text-gray-400"
+                    >
+                        {pesan}
+                    </Text>
+
+                    <Group justify="space-between" align="center" mt={4} gap="xs">
+                        {nomor_fkp && (
+                            <Badge size="xs" variant="light" color="blue" radius="sm">
+                                {nomor_fkp}
+                            </Badge>
+                        )}
+                        <Text
+                            size="10px"
+                            ml="auto"
+                            className="text-gray-400 dark:text-gray-500"
+                        >
+                            {formatRelative(created_at)}
+                        </Text>
+                    </Group>
+                </Box>
+
+                {/* Tombol mark read — muncul saat hover */}
+                {!is_read && (
+                    <ActionIcon
+                        onClick={(e) => { e.stopPropagation(); onMarkRead([id]) }}
+                        size="sm"
+                        variant="subtle"
+                        color="blue"
+                        title="Tandai sudah dibaca"
+                        className={clsx(
+                            'shrink-0 transition-opacity duration-150',
+                            hovered ? 'opacity-100' : 'opacity-0',
+                        )}
+                    >
+                        <Check size={12} />
+                    </ActionIcon>
+                )}
+            </Group>
+        </UnstyledButton>
     )
 }
 
@@ -200,7 +215,7 @@ function NotificationList({
             type="auto"          // ← tambahin ini, biar scrollbar muncul saat hover
             offsetScrollbars     // ← biar scrollbar tidak overlap konten
         >
-            <Stack gap={2} p={4}>
+            <Stack gap={4} p={4} my={8}>
                 {notifications.map((notif) => (
                     <NotificationItem
                         key={notif.id}
@@ -267,6 +282,7 @@ export function NotificationDropdown() {
                         size="lg"
                         radius="md"
                         aria-label="Buka notifikasi"
+                        className="hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors"
                         onClick={() => setOpen((v) => !v)}
                     >
                         <Bell size={18} />
@@ -276,8 +292,8 @@ export function NotificationDropdown() {
 
             <Popover.Dropdown
                 p={0}
-                style={{ border: '1px solid var(--mantine-color-gray-2)' }}
                 mah={500}
+                className="border border-gray-200 dark:border-gray-700/50"
             >
                 {/* Header */}
                 <Group justify="space-between" px="md" pt="sm" pb="xs">
@@ -323,7 +339,7 @@ export function NotificationDropdown() {
                             value="unread"
                             rightSection={
                                 unreadCount > 0 ? (
-                                    <Badge size="xs" color="red" variant="filled">
+                                    <Badge size="xs" className='text-white bg-red-400' variant="filled">
                                         {unreadCount > 99 ? '99+' : unreadCount}
                                     </Badge>
                                 ) : undefined

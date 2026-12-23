@@ -24,6 +24,8 @@ import type {
   FkpItem, FkpStatusKey, FkpAttachment, SampleShipment,
 } from '@/types'
 import { useProducts } from '@/hooks/useMasterData'
+import { useNavigate } from 'react-router-dom'
+import { LAB_QC_VIEW_ROLES } from '@/constants/labQc'
 
 interface Props {
   fkpId: string
@@ -47,6 +49,7 @@ const emptyReceiveForm = { nomor_tanda_terima: '', catatan_warehouse: '' }
 const emptyUploadForm = { tipeDokumen: TIPE_DOKUMEN_SAMPLE_OPTIONS[0].value, keterangan: '' }
 
 export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments }: Props) {
+  const navigate = useNavigate()
   const kodeRole = useKodeRole()
   const user = useCurrentUser()
   const token = useAuthStore((s) => s.token)
@@ -65,7 +68,6 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
   const [activeSampleId, setActiveSampleId] = useState<string | null>(null)
   const [createForm, setCreateForm] = useState(emptyCreateForm)
   const [receiveForm, setReceiveForm] = useState(emptyReceiveForm)
-  const [examineForm, setExamineForm] = useState('')
   const [cancelForm, setCancelForm] = useState('')
   const [uploadForm, setUploadForm] = useState(emptyUploadForm)
   const [uploadFile, setUploadFile] = useState<File | null>(null)
@@ -80,15 +82,15 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
   // termasuk sample.create/deliver_confirm di seed aktual, meski dokumen
   // rencana mencantumkannya. Ikuti seed aktual supaya tombol tidak menampilkan
   // aksi yang pasti akan 403.)
-  const canCreate = ['outlet', 'distributor', 'sc_spv', 'admin_ho', 'superadmin'].includes(kodeRole)
+  const canCreate = ['outlet', 'distributor', 'sc_spv', 'superadmin'].includes(kodeRole)
     && STATUS_BOLEH_DAFTAR_SAMPLE.includes(fkpStatus)
-  const canReceive = ['warehouse', 'admin_ho', 'superadmin'].includes(kodeRole)
-  const canForwardQc = ['warehouse', 'admin_ho', 'superadmin'].includes(kodeRole)
-  const canExamine = ['qc', 'admin_ho', 'superadmin'].includes(kodeRole)
+  const canReceive = ['warehouse', 'superadmin'].includes(kodeRole)
+  const canForwardQc = ['warehouse', 'superadmin'].includes(kodeRole)
+  const canExamine = ['qc', 'superadmin'].includes(kodeRole)
   const canUploadDoc = ['warehouse', 'qc', 'admin_ho', 'superadmin'].includes(kodeRole)
 
   const canConfirmDelivery = (s: SampleShipment) =>
-    ['admin_ho', 'superadmin'].includes(kodeRole) ||
+    kodeRole === 'superadmin' ||
     (['outlet', 'distributor', 'sc_spv'].includes(kodeRole) && s.sender_id === user?.id)
 
   // [CATATAN] Backend saat ini HANYA mengizinkan admin_ho/warehouse/superadmin
@@ -106,9 +108,9 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
   }
 
   const itemName = (fkpItemId: string) => {
-     const item = fkpItems.find((it) => it.id === fkpItemId)
-     if (!item) return 'Produk'
-     return productNameMap.get(item.product_id) ?? 'Produk'
+    const item = fkpItems.find((it) => it.id === fkpItemId)
+    if (!item) return 'Produk'
+    return productNameMap.get(item.product_id) ?? 'Produk'
   }
 
   // [FIX] Sisa kuota qty sample per item — cermin dari validasi backend
@@ -133,7 +135,6 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
   }
   const openExamineModal = (sampleId: string) => {
     setActiveSampleId(sampleId)
-    setExamineForm('')
     setModal('examine')
   }
   const openCancelModal = (sampleId: string) => {
@@ -210,8 +211,8 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
   }
 
   const handleExamine = async () => {
-    if (!activeSampleId || !examineForm.trim()) return
-    await examineSample({ sampleId: activeSampleId, data: { hasil_pemeriksaan: examineForm } })
+    if (!activeSampleId) return
+    await examineSample(activeSampleId)
     closeModal()
   }
 
@@ -236,8 +237,17 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
     <div className="card">
       <div className="card-header flex items-center justify-between">
         <h2 className="font-semibold flex items-center gap-2">
-          <Truck className="w-4 h-4 text-brand-500" /> Daftar Sample Shipment ({samples.length})
+          <Truck className="w-4 h-4 text-brand-500" />Daftar Sample Shipment ({samples.length})
         </h2>
+
+        {canCreate && (
+          <button
+            className="btn-primary btn-sm"
+            onClick={() => { setCreateForm(emptyCreateForm); setModal('create') }}
+          >
+            <Plus className="w-3.5 h-3.5" /> Daftarkan Sample
+          </button>
+        )}
 
       </div>
       <div className="card-body space-y-4">
@@ -283,13 +293,20 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
               {s.nomor_tanda_terima && (
                 <p className="text-xs text-gray-500">No. Tanda Terima: {s.nomor_tanda_terima}</p>
               )}
-              {/* hasil_pemeriksaan sudah disaring null oleh backend untuk role
-                  outlet/distributor/sc_spv — kalau null di sini, memang belum
-                  ada ATAU memang tidak berhak lihat, tidak perlu dibedakan di FE */}
-              {s.hasil_pemeriksaan && (
-                <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-700">
-                  <strong>Hasil Pemeriksaan QC:</strong> {s.hasil_pemeriksaan}
-                </div>
+              {/* hasil_uji_id disaring null oleh backend untuk role di luar
+                  ROLES_LIHAT_INVESTIGASI. Badge ini hanya tampil untuk
+                  LAB_QC_VIEW_ROLES, jadi null di sini berarti hasil uji item
+                  belum ada. */}
+              {LAB_QC_VIEW_ROLES.includes(kodeRole) && s.status !== 'cancelled' && (
+                s.hasil_uji_id ? (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs border bg-emerald-50 text-emerald-700 border-emerald-200">
+                    Hasil uji item tercatat
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs border bg-gray-50 text-gray-500 border-gray-200">
+                    Belum ada hasil uji item
+                  </span>
+                )
               )}
 
               {docs.length > 0 && (
@@ -305,22 +322,22 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
 
               <div className="flex flex-wrap gap-2 pt-1">
                 {s.status === 'shipped' && canConfirmDelivery(s) && (
-                  <button className="btn-secondary btn-sm" onClick={() => confirmDelivery(s.id)}>
+                  <button className="btn-outline btn-sm" onClick={() => confirmDelivery(s.id)}>
                     <PackageCheck className="w-3.5 h-3.5" /> Konfirmasi Terkirim
                   </button>
                 )}
                 {s.status === 'delivered' && canReceive && (
-                  <button className="btn-secondary btn-sm" onClick={() => openReceiveModal(s.id)}>
+                  <button className="btn-outline btn-sm" onClick={() => openReceiveModal(s.id)}>
                     <PackageCheck className="w-3.5 h-3.5" /> Terima di Warehouse
                   </button>
                 )}
                 {s.status === 'received_by_warehouse' && canForwardQc && (
-                  <button className="btn-secondary btn-sm" onClick={() => forwardToQc(s.id)}>
+                  <button className="btn-outline btn-sm" onClick={() => forwardToQc(s.id)}>
                     <ClipboardCheck className="w-3.5 h-3.5" /> Serahkan ke QC
                   </button>
                 )}
                 {s.status === 'forwarded_to_qc' && canExamine && (
-                  <button className="btn-secondary btn-sm" onClick={() => startReview(s.id)}>
+                  <button className="btn-outline btn-sm" onClick={() => startReview(s.id)}>
                     <FlaskConical className="w-3.5 h-3.5" /> Mulai Pemeriksaan
                   </button>
                 )}
@@ -330,7 +347,7 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
                   </button>
                 )}
                 {canUploadDoc && !SAMPLE_STATUS_TERMINAL.includes(s.status) && (
-                  <button className="btn-secondary btn-sm" onClick={() => openUploadModal(s.id)}>
+                  <button className="btn-outline btn-sm" onClick={() => openUploadModal(s.id)}>
                     <Upload className="w-3.5 h-3.5" /> Upload Dokumen
                   </button>
                 )}
@@ -399,7 +416,7 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
           <Textarea label="Catatan Pengirim (opsional)" rows={2} value={createForm.catatan_pengirim}
             onChange={(e) => setCreateForm((p) => ({ ...p, catatan_pengirim: e.target.value }))} />
           <div className="flex justify-end gap-2 pt-2">
-            <button className="btn-secondary" onClick={closeModal}>Batal</button>
+            <button className="btn-outline" onClick={closeModal}>Batal</button>
             <button
               className="btn-primary"
               onClick={handleCreate}
@@ -427,7 +444,7 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
           <Textarea label="Catatan Warehouse (opsional)" rows={2} value={receiveForm.catatan_warehouse}
             onChange={(e) => setReceiveForm((p) => ({ ...p, catatan_warehouse: e.target.value }))} />
           <div className="flex justify-end gap-2 pt-2">
-            <button className="btn-secondary" onClick={closeModal}>Batal</button>
+            <button className="btn-outline" onClick={closeModal}>Batal</button>
             <button className="btn-primary" onClick={handleReceive} disabled={receiving || !receiveForm.nomor_tanda_terima.trim()}>
               {receiving ? <Loader2 className="w-4 h-4 animate-spin" /> : <PackageCheck className="w-4 h-4" />} Terima
             </button>
@@ -438,12 +455,21 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
       {/* ── Selesaikan Pemeriksaan QC ──────────────────────────────────────────── */}
       <Modal isOpen={modal === 'examine'} onClose={closeModal} title="Selesaikan Pemeriksaan QC" size="md">
         <div className="space-y-4">
-          <Textarea label="Hasil Pemeriksaan" required rows={4} value={examineForm}
-            onChange={(e) => setExamineForm(e.target.value)}
-            placeholder="Wajib diisi — narasi hasil pemeriksaan QC" />
+          <p className="text-sm text-gray-600">
+            Sample ini akan ditandai selesai diperiksa dan ditautkan ke hasil uji item produknya.
+            Hasil uji (kondisi fisik, aroma, warna, tekstur, kadar air, temuan lain) diisi di
+            Lab Pemeriksaan QC.
+          </p>
+          <button
+            type="button"
+            className="btn-outline w-full"
+            onClick={() => navigate(`/investigasi-qc/${fkpId}`)}
+          >
+            <FlaskConical className="w-4 h-4" /> Isi Hasil Uji di Lab QC
+          </button>
           <div className="flex justify-end gap-2 pt-2">
-            <button className="btn-secondary" onClick={closeModal}>Batal</button>
-            <button className="btn-primary" onClick={handleExamine} disabled={examining || !examineForm.trim()}>
+            <button className="btn-outline" onClick={closeModal}>Batal</button>
+            <button className="btn-primary" onClick={handleExamine} disabled={examining}>
               {examining ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} Selesaikan
             </button>
           </div>
@@ -457,7 +483,7 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
             onChange={(e) => setCancelForm(e.target.value)}
             placeholder="Wajib diisi" />
           <div className="flex justify-end gap-2 pt-2">
-            <button className="btn-secondary" onClick={closeModal}>Tutup</button>
+            <button className="btn-outline" onClick={closeModal}>Tutup</button>
             <button className="btn-danger" onClick={handleCancel} disabled={cancelling || !cancelForm.trim()}>
               {cancelling ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />} Batalkan
             </button>
@@ -483,7 +509,7 @@ export function SampleShipmentSection({ fkpId, fkpItems, fkpStatus, attachments 
           <Input label="Keterangan (opsional)" value={uploadForm.keterangan}
             onChange={(e) => setUploadForm((p) => ({ ...p, keterangan: e.target.value }))} />
           <div className="flex justify-end gap-2 pt-2">
-            <button className="btn-secondary" onClick={closeModal}>Batal</button>
+            <button className="btn-outline" onClick={closeModal}>Batal</button>
             <button className="btn-primary" onClick={handleUpload} disabled={uploading || !uploadFile}>
               {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} Upload
             </button>

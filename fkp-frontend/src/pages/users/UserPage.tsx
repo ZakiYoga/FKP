@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, Pencil, PowerOff, Eye, EyeOff, KeyRound, MoreVertical, CircleAlert, BadgeCheck } from 'lucide-react'
+import { Plus, Pencil, PowerOff, Eye, EyeOff, KeyRound, MoreVertical, CircleAlert, BadgeCheck, Users } from 'lucide-react'
 import { ActionIcon, Menu } from '@mantine/core'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -15,7 +15,6 @@ import { formatRelative } from '@/lib/utils'
 import { newPasswordSchema, PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH } from '@/lib/password'
 import { useCurrentUser } from '@/store/authStore'
 import type { UserDetail } from '@/api/users'
-import type { Gender } from '@/types'
 import { FilterBar, FilterBarField } from '@/components/ui/FilterBar'
 import { Pagination } from '@/components/ui/Pagination'
 import PageHeader from '@/components/ui/PageHeader'
@@ -333,7 +332,7 @@ export function UserPage() {
           </div>
           <Input label="No. Telepon" placeholder="08xxx" {...createForm.register('no_telepon')} />
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setModalType(null)} className="btn-secondary">Batal</button>
+            <button type="button" onClick={() => setModalType(null)} className="btn-outline">Batal</button>
             <button type="submit" disabled={isCreating} className="btn-primary">
               {isCreating ? 'Menyimpan...' : 'Buat User'}
             </button>
@@ -396,7 +395,7 @@ export function UserPage() {
             User aktif
           </label>
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => { setModalType(null); setEditing(null) }} className="btn-secondary">Batal</button>
+            <button type="button" onClick={() => { setModalType(null); setEditing(null) }} className="btn-outline">Batal</button>
             <button type="submit" disabled={isUpdating} className="btn-primary">
               {isUpdating ? 'Menyimpan...' : 'Simpan'}
             </button>

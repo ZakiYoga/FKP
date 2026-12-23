@@ -16,14 +16,19 @@ export function RatingSliderField({
   error,
 }: RatingSliderFieldProps) {
   return (
-    <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
+    <div className="rounded-xl border border-gray-100 bg-gray-50 p-4 dark:border-gray-700/50 dark:bg-gray-800">
       <RatingSlider
         label={label}
         question={question}
         defaultValue={value ?? null}
         onChange={onChange}
       />
-      {error && <p className="text-xs text-red-500 mt-2">{error}</p>}
+
+      {error && (
+        <p className="mt-2 text-xs text-red-500 dark:text-red-400">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

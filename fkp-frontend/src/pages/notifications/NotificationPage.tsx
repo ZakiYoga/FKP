@@ -36,7 +36,7 @@ export function NotificationPage() {
         description={unreadCount > 0 ? `${unreadCount} belum dibaca` : undefined}
         actions={
           unreadCount > 0 && (
-            <button onClick={() => markAllRead()} disabled={isPending} className="btn-secondary btn-sm">
+            <button onClick={() => markAllRead()} disabled={isPending} className="btn-outline btn-sm">
               <CheckCheck className="w-4 h-4" /> Tandai semua dibaca
             </button>
           )
@@ -66,15 +66,15 @@ export function NotificationPage() {
               }}
               className={cn(
                 'card p-4 transition-all duration-150',
-                !n.is_read && 'border-l-4 border-brand-500 bg-brand-50/30',
-                n.fkp_id && 'cursor-pointer hover:shadow-card-hover',
+                !n.is_read && 'border-l-4 border-brand-500 bg-brand-100 dark:bg-gray-800',
+                n.fkp_id && 'cursor-pointer hover:shadow-card-hover hover:scale-101 transition-all duration-150',
               )}
             >
               <div className="flex items-start gap-3">
                 {/* Dot */}
                 <div className={cn(
                   'w-2 h-2 rounded-full mt-2 shrink-0',
-                  n.is_read ? 'bg-gray-200' : 'bg-brand-500'
+                  n.is_read ? 'bg-brand-700' : 'bg-brand-400'
                 )} />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -85,11 +85,11 @@ export function NotificationPage() {
                           : 'Info'}
                     </span>
                   </div>
-                  <p className="text-sm text-gray-600 dark:text-gray-500 mt-0.5 leading-relaxed">{n.pesan}</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400 mt-0.5 leading-relaxed">{n.pesan}</p>
                   <div className="flex items-center justify-between mt-2">
                     <p className="text-xs text-gray-400">{formatRelative(n.created_at)}</p>
                     {n.fkp_id && (
-                      <span className="text-xs text-brand-500 flex items-center gap-1">
+                      <span className="text-xs text-brand-500 dark:text-brand-100 flex items-center gap-1">
                         Lihat FKP <ExternalLink className="w-3 h-3" />
                       </span>
                     )}

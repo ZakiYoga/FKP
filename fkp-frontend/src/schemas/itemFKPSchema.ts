@@ -8,7 +8,7 @@ export const JENIS_KEMASAN_OPTIONS = [
   { value: 'karton', label: 'Karton (Dus)' },
   { value: 'ball', label: 'Ball' },
   { value: 'zak', label: 'Zak (10 kg)' },
-    { value: 'pcs', label: 'Pcs' },
+  { value: 'pcs', label: 'Pcs' },
 
 ] as const
 

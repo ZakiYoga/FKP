@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, Package, Pencil, Power, PowerOff, AlertTriangle } from 'lucide-react'
+import { Plus, Package, Pencil, Power, PowerOff, AlertTriangle, Database } from 'lucide-react'
 import { EntityCard, EntityCardIconButton } from '@/components/ui/EntityCard'
 import { StatusToggleBadge } from '@/components/ui/StatusToggle'
 import { Controller, useForm, type Resolver } from 'react-hook-form'
@@ -325,7 +325,7 @@ export function ProductPage() {
                 actions={
                   canManage && (
                     <div className="flex gap-2">
-                      <button onClick={() => openEdit(p)} className="btn-secondary btn-sm flex-1">
+                      <button onClick={() => openEdit(p)} className="btn-outline btn-sm flex-1">
                         <Pencil className="w-3.5 h-3.5" /> Edit
                       </button>
                       <EntityCardIconButton
@@ -477,7 +477,7 @@ export function ProductPage() {
           )}
 
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={closeModal} className="btn-secondary">Batal</button>
+            <button type="button" onClick={closeModal} className="btn-outline">Batal</button>
             <button type="submit" disabled={isBusy} className="btn-primary">
               {isBusy ? 'Menyimpan...' : editing ? 'Simpan' : 'Tambah'}
             </button>

@@ -12,7 +12,7 @@ export function NotFoundPage() {
           Halaman yang kamu cari tidak ada atau sudah dipindahkan.
         </p>
         <div className="flex items-center justify-center gap-3 mt-6">
-          <button onClick={() => navigate(-1)} className="btn-secondary">
+          <button onClick={() => navigate(-1)} className="btn-outline">
             <ArrowLeft className="w-4 h-4" /> Kembali
           </button>
           <button onClick={() => navigate('/dashboard')} className="btn-primary">

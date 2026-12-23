@@ -62,7 +62,7 @@ export function RejectPcsModal({ fkpId, isOpen, onClose }: Props) {
         </div>
       </div>
       <div className="flex justify-end gap-2 pt-4">
-        <button type="button" className="btn-secondary" onClick={tutup} disabled={mutation.isPending}>
+        <button type="button" className="btn-outline" onClick={tutup} disabled={mutation.isPending}>
           Batal
         </button>
         <button type="button" className={BTN_DANGER} onClick={kirim} disabled={mutation.isPending}>

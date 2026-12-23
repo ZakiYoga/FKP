@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { ActionIcon, Paper, Text, Tooltip } from '@mantine/core'
-import { Plus, X, Building2 } from 'lucide-react'
+import { Plus, X, Building2, Network } from 'lucide-react'
 import {
   useUsersByRole,
   useHierarchyDistributors,
@@ -195,8 +195,11 @@ export function HierarchyPage() {
   const apsmNodes = team?.apsm_list ?? []
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <PageHeader title="Hierarki Tim" description="RSM → APSM → SC/SPV → Distributor" />
+    <div className="flex h-[calc(100dvh-7rem)] min-h-125 flex-col gap-6 animate-fade-in">
+      <PageHeader
+        title="Hierarki Tim"
+        description="RSM → APSM → SC/SPV → Distributor"
+      />
 
       {/* Pilih RSM */}
       <div className="flex flex-wrap items-center gap-4">
@@ -223,10 +226,12 @@ export function HierarchyPage() {
       {/* Peta hierarki. Lebar peta bisa melebihi layar, jadi digulir horizontal. */}
       {selectedRsmId &&
         (loadingTeam ? (
-          <PageLoader />
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <PageLoader />
+          </div>
         ) : team ? (
-          <div className="overflow-x-auto pb-4">
-            <div className="org-chart flex min-w-max flex-col items-center px-2">
+          <div className="min-h-0 flex-1 overflow-auto rounded-md border border-gray-200 p-4 dark:border-gray-700">
+            <div className="org-chart mx-auto flex w-max min-w-full flex-col items-center">
               {/* RSM */}
               <div className="w-75">
                 <PersonNode
@@ -431,7 +436,7 @@ export function HierarchyPage() {
           />
 
           <div className="flex justify-end gap-2">
-            <button onClick={closeModal} className="btn-secondary">
+            <button onClick={closeModal} className="btn-outline">
               Batal
             </button>
             <button

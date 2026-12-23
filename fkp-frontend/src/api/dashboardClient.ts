@@ -3,6 +3,7 @@ import api from '@/lib/axios'
 import type {
   CalendarFkp,
   CategoryDatum,
+  DashboardAnalytics,
   DashboardRole,
   DashboardSummary,
   KpiItem,
@@ -40,6 +41,7 @@ export type DashboardErrorCode =
   | 'validation'
   | 'server'
   | 'canceled'
+  | 'loop'
   | 'unknown'
 
 export class DashboardApiError extends Error {
@@ -99,7 +101,30 @@ export function toDashboardError(e: unknown): DashboardApiError {
   return new DashboardApiError('unknown', e instanceof Error ? e.message : 'Terjadi kesalahan tak terduga.')
 }
 
+// ── Pengaman pemanggilan berulang ───────────────────────────────────────────
+// Jaring pengaman terakhir bila ada bug (effect tanpa dependensi stabil, invalidate
+// di dalam onSuccess, dst.) yang memicu badai request. Permintaan identik yang
+// melebihi batas dalam jendela waktu ditolak di klien, tidak sampai ke server.
+export const LOOP_WINDOW_MS = 10_000
+export const LOOP_MAX_IDENTICAL = 8
+const recentHits = new Map<string, number[]>()
+
+export function resetRequestGuard() {
+  recentHits.clear()
+}
+function assertNoRequestStorm(url: string, params: unknown) {
+  const key = `${url}?${JSON.stringify(params ?? {})}`
+  const now = Date.now()
+  const hits = (recentHits.get(key) ?? []).filter((t) => now - t < LOOP_WINDOW_MS)
+  hits.push(now)
+  recentHits.set(key, hits)
+  if (hits.length > LOOP_MAX_IDENTICAL) {
+    throw new DashboardApiError('loop', 'Terlalu banyak permintaan identik dalam waktu singkat, dihentikan untuk melindungi server. Muat ulang halaman bila masalah berlanjut.')
+  }
+}
+
 export async function dashboardGet<T>(url: string, config: AxiosRequestConfig = {}): Promise<T> {
+  assertNoRequestStorm(url, config.params)
   try {
     const res = await api.get<T>(url, { timeout: DASHBOARD_TIMEOUT_MS, ...config })
     return res.data
@@ -242,4 +267,19 @@ export function normalizeCalendar(raw: unknown): CalendarFkp[] {
       ? (v as unknown as CalendarFkp)
       : null,
   )
+}
+
+export function normalizeAnalytics(raw: unknown): DashboardAnalytics {
+  const r = asRec(raw)
+  const p = asRec(r.periode)
+  return {
+    role: str(r.role) as DashboardRole,
+    generated_at: str(r.generated_at, new Date().toISOString()),
+    periode: { dari: str(p.dari), sampai: str(p.sampai), hari: num0(p.hari) },
+    kpis: mapBucket(r.kpis, kpi),
+    categories: mapBucket(r.categories, (v) => list(v, category)),
+    series: mapBucket(r.series, series),
+    rankings: mapBucket(r.rankings, rank),
+    rating: rating(r.rating),
+  }
 }

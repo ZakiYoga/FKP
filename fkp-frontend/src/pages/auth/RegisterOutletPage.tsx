@@ -121,7 +121,7 @@ export function RegisterOutletPage() {
 
   const selectedDistributorId = watch('distributor_id')
   const passwordValue = watch('password') ?? ''
-  const selectedDistributor = distributors.find((d) => d.id === selectedDistributorId) ?? null
+
   // Label memuat nama dan kode, jadi pencarian cocok untuk keduanya
   const distributorOptions = distributors.map((d) => ({
     value: d.id,
@@ -466,7 +466,7 @@ export function RegisterOutletPage() {
           <button
             type="button"
             onClick={() => setStep((s) => s - 1)}
-            className="btn-secondary flex-1 btn-md lg:btn-lg flex items-center justify-center gap-1.5"
+            className="btn-outline flex-1 btn-md lg:btn-lg flex items-center justify-center gap-1.5"
           >
             <ChevronLeft className="w-4 h-4" /> Kembali
           </button>
@@ -482,10 +482,12 @@ export function RegisterOutletPage() {
         )}
       </motion.div>
 
-      <motion.p variants={itemVariants} className="mt-5 text-center text-xs text-gray-400">
-        Sudah punya akun?{' '}
-        <Link to="/login" className="font-medium text-brand-600 hover:underline dark:text-brand-400">Masuk di sini</Link>
-      </motion.p>
+      {step === 0 && (
+        <motion.p variants={itemVariants} className="mt-5 text-center text-xs text-gray-400">
+          Sudah punya akun?{' '}
+          <Link to="/login" className="font-medium text-brand-600 hover:underline dark:text-brand-400">Masuk di sini</Link>
+        </motion.p>
+      )}
     </motion.div>
   )
 }

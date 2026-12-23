@@ -6,7 +6,7 @@ import {
   Pagination, SimpleGrid, Stack, Table, Text, Textarea,
   TextInput, Tooltip,
 } from '@mantine/core'
-import { Download, MoreHorizontal, RefreshCw } from 'lucide-react'
+import { Download, MoreHorizontal, ReceiptText, RefreshCw } from 'lucide-react'
 // PageHeader adalah default export (sama seperti di FkpListPage).
 import PageHeader from '@/components/ui/PageHeader'
 import { FilterBar } from '@/components/ui/FilterBar'

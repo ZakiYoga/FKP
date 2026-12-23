@@ -5,7 +5,7 @@ import { notifications } from '@mantine/notifications'
 import { areaApi, distributorApi, outletApi, productApi, ProductCreatePayload, ProductListParams } from '@/api/masterdata'
 import { getErrorMessage } from '@/lib/utils'
 import api from '@/lib/axios'
-import type { OutletSelfUpdate } from '@/types/outlet'
+import type { OutletSelfUpdate, OutletPageParams } from '@/types/outlet'
 import type { DistributorSelfUpdate } from '@/types'
 
 // ─── AREA ─────────────────────────────────────────────────────────────────────
@@ -114,6 +114,15 @@ export function useUpdateDistributor(id: string) {
   })
 }
 
+export function useAssignableDistributorPicUsers(areaId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['distributors', 'assignable-users', areaId],
+    queryFn: () => distributorApi.assignableUsers(areaId!),
+    enabled: enabled && !!areaId,
+    staleTime: 60 * 1000,
+  })
+}
+
 export function useActivateOutlet() {
   const qc = useQueryClient()
   return useMutation({
@@ -159,15 +168,6 @@ export function useOutlets(params?: { distributor_id?: string; status?: string }
   })
 }
 
-export interface OutletPageParams {
-  page: number
-  page_size: number
-  status?: string
-  search?: string
-  distributor_id?: string
-  area_id?: string
-}
-
 export const outletsPageQueryOptions = (params: OutletPageParams) =>
   queryOptions({
     queryKey: ['outlets', 'page', params],
@@ -204,6 +204,14 @@ export function useUpdateOutlet(id: string) {
       notifications.show({ message: 'Outlet berhasil diupdate.', color: 'green' })
     },
     onError: (e) => notifications.show({ message: getErrorMessage(e), color: 'red' }),
+  })
+}
+
+export function useAssignablePicUsers(distributorId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['outlets', 'assignable-users', distributorId],
+    queryFn: () => outletApi.assignableUsers(distributorId!),
+    enabled: enabled && !!distributorId,
   })
 }
 

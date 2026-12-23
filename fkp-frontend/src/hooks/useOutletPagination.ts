@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import api from '@/lib/axios'
 import { Outlet } from '@/types'
+import { OutletPageParams } from '@/types/outlet'
 
 // Hook untuk endpoint berpagination BE:
 //   GET /outlets/page            → list + pagination + search server-side
@@ -9,14 +10,6 @@ import { Outlet } from '@/types'
 // Semua query key diawali 'outlets', jadi invalidateQueries({ queryKey: ['outlets'] })
 // di useApproveOutlet / useRejectOutlet / useCreateOutlet / dst otomatis me-refresh
 // panel persetujuan, daftar per status, dan counter di header.
-
-export type OutletPageParams = {
-  page?: number
-  page_size?: number
-  distributor_id?: string
-  status?: string
-  search?: string
-}
 
 export type OutletPageResponse = {
   items: Outlet[]

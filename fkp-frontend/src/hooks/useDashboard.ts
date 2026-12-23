@@ -2,13 +2,15 @@ import { useEffect } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { dashboardApi } from '@/api/dashboard'
 import { toDashboardError, type DashboardApiError } from '@/api/dashboardClient'
-import { shiftMonth } from '@/features/dashboard/lib/format'
-import type { CalendarFkp, DashboardRole, DashboardSummary } from '@/types/dashboard'
-
+import type { CalendarFkp, DashboardAnalytics, DashboardRole, DashboardSummary } from '@/types/dashboard'
+import { shiftMonth } from '@/pages/dashboard/lib/format'
+import type { Periode } from '@/pages/dashboard/lib/period'
 
 export const dashboardKeys = {
   all: ['dashboard'] as const,
   summary: (role: DashboardRole | null) => [...dashboardKeys.all, 'summary', role] as const,
+  /** Hanya nilai primitif di key (tanggal sebagai string), bukan objek, agar key stabil antar-render. */
+  analytics: (role: DashboardRole | null, dari: string, sampai: string) => [...dashboardKeys.all, 'analytics', role, dari, sampai] as const,
   calendar: (role: DashboardRole | null, bulan: string) => [...dashboardKeys.all, 'calendar', role, bulan] as const,
 }
 
@@ -34,6 +36,26 @@ export function useDashboardSummary(role: DashboardRole | null) {
     staleTime: 30_000,
     refetchInterval: (query) => (query.state.error && !toDashboardError(query.state.error).retryable ? false : DASHBOARD_POLL_MS),
     refetchOnWindowFocus: true,
+    retry: shouldRetry,
+    retryDelay,
+  })
+}
+
+/**
+ * Data yang mengikuti filter periode. Berbeda dari summary: TIDAK di-polling dan
+ * tidak refetch saat jendela fokus; di-cache 5 menit per (dari, sampai).
+ * `enabled=false` bila tidak ada widget periodik yang tampil (hemat satu request).
+ */
+export function useDashboardAnalytics(role: DashboardRole | null, periode: Periode, enabled = true) {
+  return useQuery<DashboardAnalytics, DashboardApiError>({
+    queryKey: dashboardKeys.analytics(role, periode.dari, periode.sampai),
+    queryFn: ({ signal }) => dashboardApi.analytics(role as DashboardRole, periode, signal),
+    enabled: !!role && enabled,
+    staleTime: 5 * 60_000,
+    gcTime: 10 * 60_000,
+    placeholderData: keepPreviousData,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
     retry: shouldRetry,
     retryDelay,
   })

@@ -1,6 +1,8 @@
 export interface RatingSliderProps {
   /** Teks pertanyaan */
   question?: string
+
+  questionClassName?: string
   /** Label di atas pertanyaan */
   label?: string
   /** Callback saat user klik tombol "Kirim" — jika tidak diberikan, tombol tidak muncul */

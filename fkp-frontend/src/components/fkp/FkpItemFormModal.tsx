@@ -12,7 +12,7 @@ import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { Textarea } from '@/components/ui/Textarea'
 import type { FkpItem, FkpItemCreatePayload, Product, FkpAttachment } from '@/types'
 import { JENIS_KELUHAN_LABEL } from '@/types'
-import toast from 'react-hot-toast'
+import { toast } from '@/lib/toast'
 import { format, toZonedTime } from 'date-fns-tz'
 import { TIPE_FOTO_OPTIONS, getDefaultTipe } from '@/constants/fkpAttachment'
 import { AuthenticatedImage } from '../AuthenticatedImage'
@@ -693,7 +693,7 @@ export function FkpItemFormModal({
                             <button
                                 type="button"
                                 onClick={() => fileRef.current?.click()}
-                                className="w-full border-2 border-dashed border-gray-200 rounded-xl py-5
+                                className="w-full border-2 border-dashed border-gray-200 dark:border-gray-600 rounded-xl py-5
                                                flex items-center justify-center gap-2 text-gray-400 text-sm
                                                hover:border-brand-400 hover:text-brand-500 hover:bg-brand-50 transition-all"
                             >
@@ -725,8 +725,8 @@ export function FkpItemFormModal({
                 )}
 
                 {/* ── Footer ──────────────────────────────────────────── */}
-                <div className="flex gap-2 justify-end pt-4 border-t border-gray-100">
-                    <button type="button" onClick={onClose} className="btn-secondary" disabled={isSaving}>
+                <div className="flex gap-2 justify-end pt-4 border-t border-gray-100 dark:border-gray-400">
+                    <button type="button" onClick={onClose} className="btn-outline" disabled={isSaving}>
                         Batal
                     </button>
                     <button

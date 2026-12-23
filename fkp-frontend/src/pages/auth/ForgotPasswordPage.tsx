@@ -146,7 +146,7 @@ export function ForgotPasswordPage() {
                 onClick={handleResend}
                 disabled={cooldown.isCoolingDown || forgotPassword.isPending}
                 aria-busy={forgotPassword.isPending}
-                className="btn-secondary w-full btn-md"
+                className="btn-outline w-full btn-md"
               >
                 {forgotPassword.isPending ? (
                   <>

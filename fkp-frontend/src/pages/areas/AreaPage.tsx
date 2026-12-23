@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, Pencil, ChevronDown, ChevronUp } from 'lucide-react'
+import { Plus, Pencil, ChevronDown, ChevronUp, Database, MapPin } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useAreas, useProvinsi, useCreateArea, useUpdateArea } from '@/hooks/useMasterData'
@@ -197,7 +197,7 @@ export function AreaPage() {
                       type="checkbox"
                       checked={selectedProvinsiIds?.includes(p.id) ?? false}
                       onChange={() => toggleProvinsi(p.id)}
-                      className="rounded-sm border-gray-300 text-brand-600 focus:ring-brand-500"
+                      className="rounded-sm border-gray-300 text-brand-600 focus:ring-focus"
                     />
                     {p.nama_provinsi}
                   </label>
@@ -210,7 +210,7 @@ export function AreaPage() {
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => { setModalOpen(false); reset() }} className="btn-secondary">
+            <button type="button" onClick={() => { setModalOpen(false); reset() }} className="btn-outline">
               Batal
             </button>
             <button type="submit" disabled={isCreating || isUpdating} className="btn-primary">

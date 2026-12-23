@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Loader2, Upload, X, Plus, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Loader2, Upload, X, Plus, Pencil, Trash2, FileText } from 'lucide-react'
 import { notifications } from '@mantine/notifications'
 import {
   useFkpDetail, useUpdateFkp, useDeleteAttachment,
@@ -25,6 +25,7 @@ import { fkpKeys } from '@/hooks/useFkp'
 import type { ItemFormData } from '@/schemas/itemFKPSchema'
 import { useFkpEditState, type PendingAddedItem } from '@/hooks/useFkpEditState'
 import { cekCampurKemasan } from '@/lib/kemasan'
+import PageHeader from '@/components/ui/PageHeader'
 
 // ── Schema header ─────────────────────────────────────────────────────────────
 
@@ -121,7 +122,7 @@ export function FkpEditPage() {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       hasUnsavedChanges &&
-      !isNavigatingAfterSaveRef.current &&   // ← tambahkan ini
+      !isNavigatingAfterSaveRef.current && 
       currentLocation.pathname !== nextLocation.pathname,
   )
 
@@ -439,29 +440,34 @@ export function FkpEditPage() {
   )
 
   return (
-    <div className="max-w-3xl mx-auto animate-fade-in">
+    <div className="mx-auto w-full min-w-0 animate-fade-in">
+
       {/* Header */}
-      <div className="flex items-center gap-3 mb-6">
-        <button onClick={handleBatal} className="btn-ghost btn-sm p-2">
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Edit FKP</h1>
-          <p className="text-sm text-gray-400 font-mono">{fkp.nomor_fkp}</p>
-        </div>
-        {hasUnsavedChanges && (
-          <span className="ml-auto text-xs text-amber-600 bg-amber-50 border border-amber-200
-                           px-2.5 py-1 rounded-full font-medium">
-            Ada perubahan belum disimpan
-          </span>
-        )}
-      </div>
+      <PageHeader
+        className="mb-6"
+        title="Edit FKP"
+        description={<span className="font-mono">{fkp.nomor_fkp}</span>}
+        backButton={
+          <button onClick={handleBatal} className="btn-ghost btn-sm p-2 shrink-0" aria-label="Kembali">
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+        }
+        actions={
+          hasUnsavedChanges && (
+            <span className="text-xs text-amber-600 bg-amber-50 border border-amber-200
+                       dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800
+                       px-2.5 py-1 rounded-full font-medium">
+              Ada perubahan belum disimpan
+            </span>
+          )
+        }
+      />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
 
         {/* ── Section 1: Header ───────────────────────────────────── */}
-        <div className="card">
-          <div className="card-header">
+        <div className="card dark:bg-gray-900 dark:border dark:border-gray-700">
+          <div className="card-header dark:border-gray-700">
             <h2 className="font-semibold flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs
                                flex items-center justify-center font-bold">1</span>
@@ -470,11 +476,12 @@ export function FkpEditPage() {
           </div>
           <div className="card-body space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Distributor</label>
-              <p className="text-sm text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Distributor</label>
+              <p className="text-sm text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2
+                            dark:text-gray-400 dark:bg-gray-800 dark:border-gray-700">
                 {fkp.distributor_info?.nama_perusahaan ?? fkp.distributor_id}
               </p>
-              <p className="text-xs text-gray-400 mt-1">Distributor tidak bisa diubah setelah FKP dibuat.</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Distributor tidak bisa diubah setelah FKP dibuat.</p>
             </div>
 
             {isOutlet ? (
@@ -486,7 +493,7 @@ export function FkpEditPage() {
                       <option key={o.id} value={o.id}>[{o.kode_outlet}] {o.nama_toko}</option>
                     ))}
                   </Select>
-                  <p className="text-xs text-gray-400 mt-1">
+                  <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
                     {outlets.length === 1
                       ? 'Keluhan tercatat atas nama outlet Anda.'
                       : 'Anda terdaftar sebagai PIC di lebih dari satu outlet — pilih salah satu.'}
@@ -513,15 +520,15 @@ export function FkpEditPage() {
         </div>
 
         {/* ── Section 2: Item Produk ──────────────────────────────── */}
-        <div className="card">
-          <div className="card-header">
+        <div className="card dark:bg-gray-900 dark:border dark:border-gray-700">
+          <div className="card-header dark:border-gray-700">
             <div className="flex items-center justify-between">
               <h2 className="font-semibold flex items-center gap-2">
                 <span className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs
                                  flex items-center justify-center font-bold">2</span>
                 Item Produk
               </h2>
-              <span className="text-xs text-gray-400">{totalItems} item</span>
+              <span className="text-xs text-gray-400 dark:text-gray-500">{totalItems} item</span>
             </div>
           </div>
           <div className="card-body space-y-3">
@@ -538,38 +545,40 @@ export function FkpEditPage() {
 
               return (
                 <div key={item.id}
-                  className="flex items-start gap-3 p-3 rounded-xl border border-gray-100 bg-gray-50">
-                  <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-700 text-sm font-bold
-                                  flex items-center justify-center shrink-0">
-                    {idx + 1}
-                  </div>
+                  className="flex items-start gap-3 p-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+                  <div className="w-7 h-7 rounded-full dark:text-secondary-100 text-secondary-900 dark:bg-secondary-700 bg-secondary-300 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">{idx + 1}</div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-gray-800 truncate">{namaLabel}</p>
+                      <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">{namaLabel}</p>
                       {isModified && (
-                        <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5
-                                         rounded-full font-medium shrink-0">
+                        <span className="text-[10px] bg-amber-100 text-amber-700
+                                         dark:bg-amber-900/40 dark:text-amber-300
+                                         px-1.5 py-0.5 rounded-full font-medium shrink-0">
                           diubah
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-gray-500 mt-0.5">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                       {keluhan}
-                      {qtyLabel && <> · <span className="font-medium">{qtyLabel}</span></>}
+                      {qtyLabel && <> · <span className="font-medium text-gray-700 dark:text-gray-300">{qtyLabel}</span></>}
                     </p>
                     {item.batch_number && (
-                      <p className="text-xs text-gray-400 mt-0.5">Batch: {item.batch_number}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Batch: {item.batch_number}</p>
                     )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <button type="button" onClick={() => openEditExistingModal(item)}
+                      aria-label="Edit item"
                       className="p-1.5 text-gray-400 hover:text-brand-600 hover:bg-brand-50
+                                 dark:hover:text-brand-400 dark:hover:bg-brand-900/30
                                  rounded-lg transition-colors">
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button type="button"
                       onClick={() => handleDeleteExistingItem(item, namaLabel)}
+                      aria-label="Hapus item"
                       className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50
+                                 dark:hover:text-red-400 dark:hover:bg-red-900/30
                                  rounded-lg transition-colors">
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -592,43 +601,48 @@ export function FkpEditPage() {
               return (
                 <div key={item.tempId}
                   className="flex items-start gap-3 p-3 rounded-xl border border-brand-200
-                             bg-brand-50/40">
+                             bg-brand-50/40 dark:border-brand-800 dark:bg-brand-900/20">
                   <div className="w-8 h-8 rounded-full bg-brand-500 text-white text-sm font-bold
                                   flex items-center justify-center shrink-0">
                     {visibleItems.existing.length + idx + 1}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-gray-800 truncate">{namaLabel}</p>
-                      <span className="text-[10px] bg-brand-100 text-brand-700 px-1.5 py-0.5
-                                       rounded-full font-medium shrink-0">
+                      <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">{namaLabel}</p>
+                      <span className="text-[10px] bg-brand-100 text-brand-700
+                                       dark:bg-brand-900/50 dark:text-brand-300
+                                       px-1.5 py-0.5 rounded-full font-medium shrink-0">
                         baru
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 mt-0.5">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                       {keluhan}
-                      {qtyLabel && <> · <span className="font-medium">{qtyLabel}</span></>}
+                      {qtyLabel && <> · <span className="font-medium text-gray-700 dark:text-gray-300">{qtyLabel}</span></>}
                     </p>
                     {item.payload.batch_number && (
-                      <p className="text-xs text-gray-400 mt-0.5">
+                      <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
                         Batch: {item.payload.batch_number}
                       </p>
                     )}
                     {item.photos.length > 0 && (
-                      <p className="text-xs text-brand-600 mt-1">
+                      <p className="text-xs text-brand-600 dark:text-brand-400 mt-1">
                         📎 {item.photos.length} foto terlampir
                       </p>
                     )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <button type="button" onClick={() => openEditAddedModal(item)}
+                      aria-label="Edit item"
                       className="p-1.5 text-gray-400 hover:text-brand-600 hover:bg-brand-50
+                                 dark:hover:text-brand-400 dark:hover:bg-brand-900/30
                                  rounded-lg transition-colors">
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button type="button"
                       onClick={() => handleDeleteAddedItem(item, namaLabel)}
+                      aria-label="Hapus item"
                       className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50
+                                 dark:hover:text-red-400 dark:hover:bg-red-900/30
                                  rounded-lg transition-colors">
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -639,7 +653,7 @@ export function FkpEditPage() {
 
             {/* Hint jika semua item dihapus */}
             {campurKemasan && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 space-y-1">
+              <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-xs text-red-700 dark:text-red-300 space-y-1">
                 <p>{campurKemasan.pesan}</p>
                 <p><b>Item pcs:</b> {campurKemasan.itemPcs.join(', ')}</p>
                 <p><b>Item zak/ball/karton:</b> {campurKemasan.itemNon.join(', ')}</p>
@@ -648,18 +662,20 @@ export function FkpEditPage() {
             )}
 
             {totalItems === 0 && (
-              <div className="text-center py-4 px-3 bg-red-50 border border-red-100 rounded-xl">
-                <p className="text-sm text-red-600 font-medium">Minimal 1 item produk harus ada</p>
-                <p className="text-xs text-red-400 mt-1">
+              <div className="text-center py-4 px-3 bg-red-50 border border-red-100 rounded-xl
+                              dark:bg-red-950/40 dark:border-red-800">
+                <p className="text-sm text-red-600 dark:text-red-300 font-medium">Minimal 1 item produk harus ada</p>
+                <p className="text-xs text-red-400 dark:text-red-400 mt-1">
                   Tambahkan item baru atau batalkan penghapusan.
                 </p>
               </div>
             )}
 
             <button type="button" onClick={openAddModal}
-              className="w-full border-2 border-dashed border-gray-200 rounded-xl py-4
-                         flex items-center justify-center gap-2 text-gray-400 text-sm
-                         hover:border-brand-400 hover:text-brand-500 hover:bg-brand-50 transition-all">
+              className="w-full border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-xl py-4
+                         flex items-center justify-center gap-2 text-gray-400 dark:text-gray-500 text-sm
+                         hover:border-brand-400 hover:text-brand-500 hover:bg-brand-50
+                         dark:hover:bg-brand-900/20 transition-all">
               <Plus className="w-4 h-4" /> Tambah Item Produk
             </button>
           </div>
@@ -667,17 +683,17 @@ export function FkpEditPage() {
 
         {/* ── Section 3: Foto Lampiran Umum ──────────────────────── */}
         {/* Tidak berubah dari versi sebelumnya — foto umum tetap immediate */}
-        <div className="card">
-          <div className="card-header flex items-center justify-between">
+        <div className="card dark:bg-gray-900 dark:border dark:border-gray-700">
+          <div className="card-header dark:border-gray-700 flex items-center justify-between">
             <h2 className="font-semibold  flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs
                        flex items-center justify-center font-bold">3</span>
               Dokumen / Foto Lampiran
             </h2>
-            <span className="text-xs text-gray-400">{fotoUmum.length} foto tersimpan</span>
+            <span className="text-xs text-gray-400 dark:text-gray-500">{fotoUmum.length} foto tersimpan</span>
           </div>
           <div className="card-body space-y-4">
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-gray-400 dark:text-gray-500">
               Foto di sini bersifat umum dan tidak terkait item produk tertentu.
               Foto per item dikelola lewat tombol{' '}
               <Pencil className="w-3 h-3 inline -mt-0.5" /> pada masing-masing item di atas.
@@ -685,11 +701,12 @@ export function FkpEditPage() {
 
             {fotoUmum.length > 0 ? (
               <div className="space-y-2">
-                <p className="text-xs font-medium text-gray-500">Foto tersimpan</p>
+                <p className="text-xs font-medium text-gray-500 dark:text-gray-400">Foto tersimpan</p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {fotoUmum.map((att) => (
                     <div key={att.id}
-                      className="relative group rounded-xl overflow-hidden border border-gray-200 bg-white">
+                      className="relative group rounded-xl overflow-hidden border border-gray-200 bg-white
+                                 dark:border-gray-700 dark:bg-gray-800">
                       <a href={att.url} target="_blank" rel="noreferrer" className="block aspect-square">
                         <img src={att.url} alt={att.nama_file}
                           className="w-full h-full object-cover hover:opacity-90 transition-opacity" />
@@ -712,20 +729,20 @@ export function FkpEditPage() {
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-gray-400 text-center py-3">Belum ada foto lampiran umum.</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 text-center py-3">Belum ada foto lampiran umum.</p>
             )}
 
             {pendingFiles.length > 0 && (
-              <div className="border-t border-gray-100 pt-4 space-y-3">
+              <div className="border-t border-gray-100 dark:border-gray-700 pt-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-gray-500">Foto baru — belum diupload</p>
-                  <span className="text-xs text-gray-400">{pendingFiles.length} file</span>
+                  <p className="text-xs font-medium text-gray-500 dark:text-gray-400">Foto baru — belum diupload</p>
+                  <span className="text-xs text-gray-400 dark:text-gray-500">{pendingFiles.length} file</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {pendingFiles.map((f, idx) => (
                     <div key={idx}
-                      className="border border-dashed border-brand-200 rounded-xl overflow-hidden
-                                 bg-brand-50/30 flex flex-col">
+                      className="border border-dashed border-brand-200 dark:border-brand-800 rounded-xl overflow-hidden
+                                 bg-brand-50/30 dark:bg-brand-900/10 flex flex-col">
                       <div className="relative group aspect-square">
                         <img src={f.preview} alt={`Foto baru ${idx + 1}`}
                           className="w-full h-full object-cover" />
@@ -742,8 +759,9 @@ export function FkpEditPage() {
                         <select value={f.tipe_dokumen}
                           onChange={(e) => updatePendingMeta(idx, 'tipe_dokumen', e.target.value)}
                           className="w-full text-[10px] border border-gray-200 rounded-md
-                                     px-1.5 py-1 bg-white text-gray-700 focus:outline-hidden
-                                     focus:border-brand-400">
+                                     px-1.5 py-1 bg-white text-gray-700
+                                     dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200
+                                     focus:outline-hidden focus:border-brand-400">
                           {TIPE_DOKUMEN_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>{opt.label}</option>
                           ))}
@@ -753,6 +771,7 @@ export function FkpEditPage() {
                           placeholder="Keterangan (opsional)"
                           className="w-full text-[10px] border border-gray-200 rounded-md
                                      px-1.5 py-1 bg-white text-gray-700 placeholder-gray-300
+                                     dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:placeholder-gray-500
                                      focus:outline-hidden focus:border-brand-400" />
                       </div>
                     </div>
@@ -770,9 +789,10 @@ export function FkpEditPage() {
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4"
               multiple onChange={handleFileSelect} className="hidden" />
             <button type="button" onClick={() => fileRef.current?.click()}
-              className="w-full border-2 border-dashed border-gray-200 rounded-xl py-5
-                         flex items-center justify-center gap-2 text-gray-400 text-sm
-                         hover:border-brand-400 hover:text-brand-500 hover:bg-brand-50 transition-all">
+              className="w-full border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-xl py-5
+                         flex items-center justify-center gap-2 text-gray-400 dark:text-gray-500 text-sm
+                         hover:border-brand-400 hover:text-brand-500 hover:bg-brand-50
+                         dark:hover:bg-brand-900/20 transition-all">
               <Plus className="w-4 h-4" /> Pilih Foto Lampiran Umum
             </button>
           </div>
@@ -780,7 +800,7 @@ export function FkpEditPage() {
 
         {/* ── Actions ──────────────────────────────────────────────── */}
         <div className="flex justify-between pb-8">
-          <button type="button" onClick={handleBatal} className="btn-secondary" disabled={isBusy}>
+          <button type="button" onClick={handleBatal} className="btn-outline" disabled={isBusy}>
             Batal
           </button>
           <button type="submit" disabled={isBusy || totalItems === 0} className="btn-primary">

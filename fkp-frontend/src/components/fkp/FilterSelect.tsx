@@ -9,7 +9,7 @@ export interface FilterOption {
 // Select sendiri sudah di-style lewat CLASS_NAMES di SearchableSelect.
 export const filterFieldClass =
   'w-full text-sm border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 rounded-lg px-3 pr-2 h-10 text-gray-700 dark:text-gray-200 ' +
-  'focus:outline-hidden focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 dark:focus:border-brand-400 cursor-pointer ' +
+  'focus:ring-2 focus:ring-focus/25 focus:border-focus' +
   'dark:[color-scheme:dark]'
   
 interface FilterSelectProps {

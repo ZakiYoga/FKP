@@ -1,8 +1,9 @@
+import api from '@/lib/axios'
 import { useNavigate } from 'react-router-dom'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { ArrowLeft, Plus, Trash2, Package, Loader2, Info, AlertCircle, MapPin, Send, Pencil } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, Package, Loader2, Info, AlertCircle, MapPin, Send, Pencil, FileText, CirclePlus } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { useCreateFkp, useDistributors, useOutlets, useProducts } from '@/hooks/useFkp'
 import { Input } from '@/components/ui/Input'
@@ -12,10 +13,11 @@ import { FkpItemFormModal, type FileWithMeta } from '@/components/fkp/FkpItemFor
 import { useKodeRole } from '@/store/authStore'
 import type { FkpItemCreatePayload } from '@/types'
 import { JENIS_KELUHAN_LABEL } from '@/types'
-import toast from 'react-hot-toast'
+import { toast } from '@/lib/toast'
 import { fkpApi } from '@/api/fkp'
 import type { ItemFormData } from '@/schemas/itemFKPSchema'
 import { cekCampurKemasan } from '@/lib/kemasan'
+import PageHeader from '@/components/ui/PageHeader'
 
 
 // ─── Schema header FKP ────────────────────────────────────────────────────────
@@ -216,18 +218,26 @@ export function FkpCreatePage() {
             })
 
             // Upload foto per item — kirim tipe_dokumen & keterangan
-            const { default: api } = await import('@/lib/axios')
             for (const [idx, localItem] of items.entries()) {
                 if (!localItem.files.length) continue
+
                 const createdItem = fkp.items[idx]
                 if (!createdItem) continue
+
                 for (const f of localItem.files) {
                     const form = new FormData()
+
                     form.append('file', f.file)
                     form.append('tipe_dokumen', f.tipe_dokumen)
-                    if (f.keterangan) form.append('keterangan', f.keterangan)
+
+                    if (f.keterangan) {
+                        form.append('keterangan', f.keterangan)
+                    }
+
                     await api.post(`/fkp/${fkp.id}/attachments`, form, {
-                        headers: { 'Content-Type': 'multipart/form-data' },
+                        headers: {
+                            'Content-Type': 'multipart/form-data',
+                        },
                         params: {
                             fkp_item_id: createdItem.id,
                             tipe_dokumen: f.tipe_dokumen,
@@ -235,17 +245,6 @@ export function FkpCreatePage() {
                         },
                     })
                 }
-            }
-
-            if (submitMode === 'submit') {
-                const submitted = await fkpApi.submit(fkp.id)
-                toast.success(
-                    submitted.status === 'pcs_ditangani_apsm'
-                        ? `FKP ${fkp.nomor_fkp} dikirim. FKP kemasan pcs ditangani langsung oleh APSM, tanpa approval Admin HO/RSM.`
-                        : `FKP ${fkp.nomor_fkp} berhasil dibuat dan disubmit.`,
-                )
-            } else {
-                toast.success(`FKP ${fkp.nomor_fkp} berhasil disimpan sebagai Draft.`)
             }
 
             navigate(`/fkp/${fkp.id}`)
@@ -256,15 +255,20 @@ export function FkpCreatePage() {
         <div className="mx-auto w-full min-w-0 animate-fade-in">
 
             {/* Page header */}
-            <div className="flex items-center gap-3 mb-4 sm:mb-6">
-                <button onClick={() => navigate('/fkp')} className="btn-ghost btn-sm p-2 shrink-0" aria-label="Kembali">
-                    <ArrowLeft className="w-4 h-4" />
-                </button>
-                <div className="min-w-0">
-                    <h1 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-gray-100">Buat FKP Baru</h1>
-                    <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">Isi identitas keluhan lalu tambahkan item produk</p>
-                </div>
-            </div>
+            <PageHeader
+                className="mb-4 sm:mb-6"
+                title="Buat FKP Baru"
+                description="Isi identitas keluhan lalu tambahkan item produk"
+                backButton={
+                    <button
+                        onClick={() => navigate(-1)}
+                        className="btn-ghost btn-sm p-2 shrink-0"
+                        aria-label="Kembali"
+                    >
+                        <ArrowLeft className="w-4 h-4" />
+                    </button>
+                }
+            />
 
             {/* Banner outlet belum terdaftar */}
             {outletBelumTerdaftar && (
@@ -541,9 +545,7 @@ export function FkpCreatePage() {
                                         key={item._key}
                                         className="flex items-start gap-2 sm:gap-3 p-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
                                     >
-                                        <div className="w-8 h-8 rounded-full bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 text-sm font-bold flex items-center justify-center shrink-0">
-                                            {idx + 1}
-                                        </div>
+                                        <div className="w-7 h-7 rounded-full dark:text-secondary-100 text-secondary-900 dark:bg-secondary-700 bg-secondary-300 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">{idx + 1}</div>
                                         <div className="flex-1 min-w-0">
                                             {/* break-words (bukan truncate): nama produk panjang turun ke baris berikutnya */}
                                             <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 break-words">{item.namaLabel}</p>
@@ -615,7 +617,7 @@ export function FkpCreatePage() {
                     Desktop (sm+): Batal di kiri, Simpan Draft + Submit di kanan. */}
                 <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 pb-8">
                     <button type="button" onClick={() => navigate('/fkp')}
-                        className="w-full sm:w-auto btn-secondary" disabled={isCreating}>
+                        className="w-full sm:w-auto btn-outline" disabled={isCreating}>
                         Batal
                     </button>
                     <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
@@ -623,7 +625,7 @@ export function FkpCreatePage() {
                             type="submit"
                             onClick={() => setSubmitMode('draft')}
                             disabled={isCreating || outletBelumTerdaftar || !lokasi_pembelian || items.length === 0 || !!campurKemasan}
-                            className="btn-secondary w-full sm:w-auto">
+                            className="btn-outline w-full sm:w-auto">
                             {isCreating && submitMode === 'draft'
                                 ? <><Loader2 className="w-4 h-4 animate-spin" /> Menyimpan...</>
                                 : <><Package className="w-4 h-4" />Simpan Draft</>}

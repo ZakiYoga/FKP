@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Star, MessageSquare, CheckCircle2, Clock,
-  ChevronRight, Inbox, Loader2, Filter,
-  ArrowLeft, ExternalLink,
+  ChevronRight, Inbox, Loader2,
+  ExternalLink,
 } from 'lucide-react'
 import { useFkpList } from '@/hooks/useFkp'
 import { useTestimoniMilikSaya } from '@/hooks/useTestimoni'
 import { TestimoniForm } from '@/components/testimoni'
 import type { FkpListItem } from '@/types'
+import PageHeader from '@/components/ui/PageHeader'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -24,22 +25,37 @@ function TestimoniBadge({ fkpId }: { fkpId: string }) {
   const { data: existing, isLoading } = useTestimoniMilikSaya(fkpId)
 
   if (isLoading) return (
-    <span className="inline-flex items-center gap-1 text-xs text-gray-300">
-      <Loader2 className="w-3 h-3 animate-spin" /> Memuat...
+    <span
+      role="status"
+      aria-label="Memuat status testimoni"
+      title="Memuat status testimoni"
+      className="inline-flex h-5 w-5 items-center justify-center text-gray-300"
+    >
+      <Loader2 className="w-3.5 h-3.5 animate-spin" />
     </span>
   )
 
   if (existing) return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs
-                     font-medium bg-green-100 text-green-700">
-      <CheckCircle2 className="w-3 h-3" /> Sudah diisi
+    <span
+      role="img"
+      aria-label="Sudah diisi"
+      title="Sudah diisi"
+      className="inline-flex h-5 w-5 items-center justify-center rounded-full
+                 bg-green-50 text-green-600 dark:bg-green-900/20 dark:text-green-400"
+    >
+      <CheckCircle2 className="w-3.5 h-3.5" />
     </span>
   )
 
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs
-                     font-medium bg-amber-100 text-amber-700">
-      <Clock className="w-3 h-3" /> Belum diisi
+    <span
+      role="img"
+      aria-label="Belum diisi"
+      title="Belum diisi"
+      className="inline-flex h-5 w-5 items-center justify-center rounded-full
+                 bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400"
+    >
+      <Clock className="w-3.5 h-3.5" />
     </span>
   )
 }
@@ -66,14 +82,14 @@ function FkpTestimoniCard({ fkp, isSelected, onSelect }: FkpTestimoniCardProps) 
       <div className="card-body flex items-center gap-3">
         {/* Icon */}
         <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0
-          ${isSelected ? 'bg-brand-100' : 'bg-gray-100'}`}>
+          ${isSelected ? 'bg-brand-100' : 'bg-gray-100 dark:bg-gray-800'}`}>
           <MessageSquare className={`w-5 h-5 ${isSelected ? 'text-brand-600' : 'text-gray-400'}`} />
         </div>
 
         {/* Info FKP */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-sm font-semibold text-gray-800">{fkp.nomor_fkp}</p>
+            <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{fkp.nomor_fkp}</p>
             <TestimoniBadge fkpId={fkp.id} />
           </div>
           <div className="flex items-center gap-3 mt-1">
@@ -81,7 +97,7 @@ function FkpTestimoniCard({ fkp, isSelected, onSelect }: FkpTestimoniCardProps) 
               {fkp.distributor_info?.nama_perusahaan ?? fkp.distributor_id}
             </p>
             {fkp.tanggal_pengajuan && (
-              <p className="text-xs text-gray-300 shrink-0">
+              <p className="text-xs text-gray-400 shrink-0">
                 {formatDate(fkp.tanggal_pengajuan)}
               </p>
             )}
@@ -106,23 +122,49 @@ function FkpTestimoniCard({ fkp, isSelected, onSelect }: FkpTestimoniCardProps) 
   )
 }
 
-// ─── Filter chip ──────────────────────────────────────────────────────────────
+// ─── Filter tabs ──────────────────────────────────────────────────────────────
 
 type FilterType = 'semua' | 'belum' | 'sudah'
 
-function FilterChip({
-  active, onClick, children,
-}: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+const FILTERS: { value: FilterType; label: string }[] = [
+  { value: 'semua', label: 'Semua' },
+  { value: 'belum', label: 'Belum diisi' },
+  { value: 'sudah', label: 'Sudah diisi' },
+]
+
+function FilterTabs({
+  value,
+  onChange,
+}: {
+  value: FilterType
+  onChange: (value: FilterType) => void
+}) {
   return (
-    <button
-      onClick={onClick}
-      className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors
-        ${active
-          ? 'bg-brand-600 text-white shadow-sm'
-          : 'bg-white text-gray-500 border border-gray-200 hover:border-brand-300 hover:text-brand-600'}`}
+    <div
+      role="tablist"
+      aria-label="Filter status testimoni"
+      className="flex gap-6 border-b border-gray-200 dark:border-gray-700/50"
     >
-      {children}
-    </button>
+      {FILTERS.map((f) => {
+        const active = value === f.value
+        return (
+          <button
+            key={f.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(f.value)}
+            className={`-mb-px border-b-2 pb-2.5 text-sm font-medium transition-colors ${
+              active
+                ? 'border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300'
+                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+            }`}
+          >
+            {f.label}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
@@ -203,15 +245,10 @@ export function TestimoniPage() {
     <div className="space-y-6 animate-fade-in">
 
       {/* Page header */}
-      <div>
-        <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-          <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
-          Testimoni Saya
-        </h1>
-        <p className="text-sm text-gray-400 mt-1">
-          Berikan penilaian untuk FKP yang sudah selesai ditangani
-        </p>
-      </div>
+      <PageHeader
+        title="Testimoni Saya"
+        description="Berikan penilaian untuk FKP yang sudah selesai ditangani"
+      />
 
       {isLoading ? (
         <div className="flex items-center justify-center py-20 text-gray-400 gap-3">
@@ -230,56 +267,28 @@ export function TestimoniPage() {
         </div>
       ) : (
         <>
-          {/* Filter chips */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <Filter className="w-3.5 h-3.5 text-gray-400" />
-            <FilterChip active={filter === 'semua'} onClick={() => setFilter('semua')}>
-              Semua ({fkpList.length})
-            </FilterChip>
-            <FilterChip active={filter === 'belum'} onClick={() => setFilter('belum')}>
-              ⏳ Belum diisi
-            </FilterChip>
-            <FilterChip active={filter === 'sudah'} onClick={() => setFilter('sudah')}>
-              ✅ Sudah diisi
-            </FilterChip>
-          </div>
+          {/* Filter status */}
+          <FilterTabs value={filter} onChange={setFilter} />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
 
             {/* ── Kolom kiri: daftar FKP ──────────────────────────────────── */}
             <div className="space-y-2">
-              <p className="text-xs text-gray-400 px-1 mb-3">
-                {fkpList.length} FKP selesai — klik untuk beri atau lihat testimoni
-              </p>
               <FilteredFkpList
                 fkpList={fkpList}
                 filter={filter}
                 selectedId={selectedId}
                 onSelect={handleSelect}
               />
+              <p className="text-xs text-gray-400 px-1 mb-3">
+                {fkpList.length} FKP selesai — klik untuk beri atau lihat testimoni
+              </p>
             </div>
 
             {/* ── Kolom kanan: form/detail testimoni ──────────────────────── */}
             <div className="md:sticky md:top-6">
               {selectedFkp ? (
                 <div className="space-y-3">
-                  {/* Header panel kanan */}
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs text-gray-400">Testimoni untuk</p>
-                      <p className="text-sm font-semibold text-gray-800">
-                        {selectedFkp.nomor_fkp}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => setSelectedId(null)}
-                      className="btn-ghost btn-sm p-1.5 text-gray-400"
-                      title="Tutup panel"
-                    >
-                      <ArrowLeft className="w-4 h-4" />
-                    </button>
-                  </div>
-
                   {/* Form testimoni — reuse komponen yang sudah ada */}
                   <TestimoniForm
                     fkpId={selectedFkp.id}
@@ -292,7 +301,7 @@ export function TestimoniPage() {
                                   py-16 text-center text-gray-300">
                     <MessageSquare className="w-10 h-10 mb-3 opacity-40" />
                     <p className="text-sm font-medium">Pilih FKP</p>
-                    <p className="text-xs mt-1 max-w-[180px]">
+                    <p className="text-xs mt-1 max-w-45">
                       Klik salah satu FKP di sebelah kiri untuk mengisi atau melihat testimoni
                     </p>
                   </div>

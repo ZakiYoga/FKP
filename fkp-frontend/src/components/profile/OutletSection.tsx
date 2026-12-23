@@ -212,6 +212,7 @@ function OutletCard({ outlet, distributorOptions, showTitle }: OutletCardProps) 
   }
 
   const handleLocationChange = (pos: LatLng) => {
+    if (fieldsDisabled) return // titik tidak boleh berubah di luar mode edit
     setValues((prev) => ({ ...prev, latitude: String(pos.lat), longitude: String(pos.lng) }))
     setErrors((prev) => ({ ...prev, latitude: undefined, longitude: undefined }))
     resolveWilayah(pos)
@@ -323,7 +324,10 @@ function OutletCard({ outlet, distributorOptions, showTitle }: OutletCardProps) 
           viewOnly={!isEditing}
           readOnly={saving}
           error={errors.kelurahan_id}
-          onChange={(id) => setField('kelurahan_id', id)}
+          onChange={(id) => {
+            if (!isEditing) return // wilayah tidak boleh berubah di luar mode edit
+            setField('kelurahan_id', id)
+          }}
         />
 
         {isEditing && (reverseState !== 'idle' || candidates.length > 0) && (

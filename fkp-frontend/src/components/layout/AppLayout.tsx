@@ -1,4 +1,4 @@
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet } from 'react-router-dom'
 import { Box, Flex, Text, Center } from '@mantine/core'
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -6,20 +6,7 @@ import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { APP_VERSION } from '@/lib/app-config'
 import { usePersistentState } from '@/hooks/usePersistentState'
-
-const PAGE_TITLES: Record<string, string> = {
-  '/dashboard': 'Dashboard',
-  '/fkp': 'Formulir Keluhan Produk',
-  '/outlets': 'Manajemen Outlet',
-  '/outlet-registrations': 'Registrasi Outlet',
-  '/distributors': 'Manajemen Distributor',
-  '/areas': 'Manajemen Area',
-  '/products': 'Katalog Produk',
-  '/hierarchy': 'Hierarki Tim',
-  '/users': 'Manajemen Pengguna',
-  '/notifications': 'Notifikasi',
-  '/change-password': 'Ubah Password',
-}
+import { EmailVerificationBanner } from './EmailVerificationBanner'
 
 const SIDEBAR_EXPANDED = 240
 const SIDEBAR_COLLAPSED = 64
@@ -33,8 +20,6 @@ export function AppLayout() {
   const [mobileOpened, { toggle: toggleMobile, close: closeMobile }] = useDisclosure(false)
 
   const isDesktop = useMediaQuery(MOBILE_BREAKPOINT)
-  const location = useLocation()
-  const currentTitle = PAGE_TITLES[location.pathname] ?? 'FKP SaktiFood'
 
   return (
     <Flex h="100vh" style={{ overflow: 'hidden' }}>
@@ -50,7 +35,7 @@ export function AppLayout() {
             overflow: 'visible',
             position: 'relative',
             zIndex: 999,
-            background: "#fff",
+            background: '#fff',
           }}
         >
           <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} />
@@ -100,34 +85,27 @@ export function AppLayout() {
         </AnimatePresence>
       )}
 
-      <Flex
-        flex={1}
-        direction="column"
-        style={{ minWidth: 0, overflow: 'hidden' }}
-      >
+      <Flex flex={1} direction="column" style={{ minWidth: 0, overflow: 'hidden' }}>
         {/* Header */}
         <Box className="h-16 shrink-0 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-[0_1px_3px_rgba(0,0,0,0.05)] z-100">
-          <Header
-            mobileOpened={mobileOpened}
-            onToggleMobile={toggleMobile}
-            pageTitle={currentTitle}
-          />
+          <Header mobileOpened={mobileOpened} onToggleMobile={toggleMobile} />
         </Box>
 
-        {/* Main content: hapus class bg yang rusak */}
+        {/* Main content */}
         <Box flex={1} style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
           <Box
             flex={1}
             p={{ base: 'md', sm: 'lg', lg: 'xl' }}
             style={{ maxWidth: 1440, margin: '0 auto', width: '100%' }}
           >
+            <EmailVerificationBanner />
             <Outlet />
           </Box>
 
           {/* Footer */}
           <Center
             py="xs"
-            className="border-t border-gray-200 dark:border-gray-800"
+            className="border-t px-8 border-gray-200 dark:border-gray-800"
             style={{ flexShrink: 0 }}
           >
             <Text size="xs" c="dimmed">
@@ -136,6 +114,6 @@ export function AppLayout() {
           </Center>
         </Box>
       </Flex>
-    </Flex >
+    </Flex>
   )
 }

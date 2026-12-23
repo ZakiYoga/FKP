@@ -58,7 +58,16 @@ export function LeftPanel() {
       variants={leftVariants}
       initial="initial"
       animate="animate"
-      className="hidden lg:flex flex-col relative w-[46%] xl:w-[50%] bg-[url('/assets/bg-auth.png')] bg-opacity-95 bg-cover bg-right p-12 overflow-hidden"
+      className="
+        hidden lg:flex flex-col relative
+        w-[44%] xl:w-[48%]
+        bg-[url('/assets/bg-auth.png')]
+        bg-opacity-95
+        shadow-[4px_0_20px_rgba(0,0,0,0.7)]
+        rounded-e-2xl
+        bg-cover bg-right
+        p-12 overflow-hidden
+      "
     >
       {/* Decorative background */}
       <LeftPanelBackground />

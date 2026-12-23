@@ -26,7 +26,7 @@ export const bapkpApi = {
 
     /**
      * Ambil detail BAPKP yang sudah pernah dibuat untuk sebuah FKP (utk
-     * mode edit / preview sebelum download).
+     * mode edit / preview sebelum download). 404 = BAPKP belum dibuat.
      */
     getDetail: async (fkpId: string): Promise<BapkpResponse> => {
         const res = await api.get<BapkpResponse>(`/fkp/${fkpId}/bapkp`)
@@ -45,9 +45,12 @@ export const bapkpApi = {
         return res.data
     },
 
-    /** Download PDF BAPKP (blob) — otomatis tersimpan sbg dokumen FKP di backend. */
+    /**
+     * Download PDF BAPKP (blob) — otomatis tersimpan sbg dokumen FKP di backend.
+     * Timeout dilonggarkan karena PDF memuat foto lampiran.
+     */
     downloadPdf: async (fkpId: string): Promise<Blob> => {
-        const res = await api.get(`/fkp/${fkpId}/bapkp/pdf`, { responseType: 'blob' })
+        const res = await api.get(`/fkp/${fkpId}/bapkp/pdf`, { responseType: 'blob', timeout: 120000 })
         return res.data
     },
 }

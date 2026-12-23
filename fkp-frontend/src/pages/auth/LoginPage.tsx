@@ -154,7 +154,7 @@ export function LoginPage() {
 
       {/* Divider */}
       <motion.div variants={itemVariants} className="mt-6 text-center text-xs text-gray-400">
-        Belum punya akun?&nbsp;
+        Belum punya akun?&nbsp;&nbsp;
         <Link
           to="/register/outlet"
           className="font-medium text-brand-600 hover:underline dark:text-brand-400"

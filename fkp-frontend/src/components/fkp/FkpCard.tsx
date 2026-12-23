@@ -14,8 +14,8 @@ export function FkpCard({ fkp }: FkpCardProps) {
   return (
     <div
       onClick={() => navigate(`/fkp/${fkp.id}`)}
-      className="card p-5 cursor-pointer hover:shadow-card-hover hover:-translate-y-0.5
-                 transition-all duration-200 group"
+      className="card p-5 h-full min-h-44 flex flex-col cursor-pointer hover:border-primary/90 hover:shadow-card-hover hover:-translate-y-0.5
+             transition-all duration-200 group"
     >
       {/* Top row: nomor + prioritas */}
       <div className="flex items-start flex-col">
@@ -32,7 +32,7 @@ export function FkpCard({ fkp }: FkpCardProps) {
       </h3>
 
       {/* Meta info */}
-      <div className="mt-3 space-y-1.5">
+      <div className="mt-3 h-fit space-y-1.5">
         {fkp.product_id && (
           <div className="flex items-center gap-1.5 text-xs text-gray-500">
             <Package className="w-3.5 h-3.5 shrink-0 text-gray-400" />
@@ -52,9 +52,12 @@ export function FkpCard({ fkp }: FkpCardProps) {
       </div>
 
       {/* Footer */}
-      <div className="mt-4 pt-3 border-t border-gray-50 flex items-center justify-between">
-        <p className="text-xs text-gray-400">{formatRelative(fkp.created_at)}</p>
-        <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-brand-500 group-hover:translate-x-0.5 transition-all" />
+      <div className="mt-auto border-gray-50 flex flex-col">
+        <hr className='py-1'/>
+        <div className="flex items-center justify-between">
+          <p className="text-xs text-gray-400">{formatRelative(fkp.created_at)}</p>
+          <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-brand-500 group-hover:translate-x-0.5 transition-all" />
+        </div>
       </div>
     </div>
   )

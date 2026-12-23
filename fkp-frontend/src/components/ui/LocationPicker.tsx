@@ -2,7 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Group, Stack, Text } from '@mantine/core'
 import { LocateFixed } from 'lucide-react'
 import L from 'leaflet'
-import { AttributionControl, MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
+import {
+  AttributionControl,
+  LayersControl,
+  MapContainer,
+  Marker,
+  TileLayer,
+  useMap,
+  useMapEvents,
+} from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
@@ -21,6 +29,12 @@ interface Props {
   /** true = mode lihat: pin terkunci dan izin lokasi tidak diminta. */
   disabled?: boolean
   height?: number
+  /**
+   * true (default) = saat mode edit dimulai dan belum ada koordinat, minta lokasi perangkat otomatis.
+   * false = jangan minta otomatis (mis. halaman admin: lokasi perangkat bukan lokasi outlet).
+   * Tombol "Gunakan lokasi saya" tetap tersedia.
+   */
+  autoLocate?: boolean
 }
 
 type GeoStatus = 'idle' | 'locating' | 'denied' | 'unsupported' | 'error'
@@ -63,16 +77,26 @@ function ClickToMove({ onPick }: { onPick: (p: LatLng) => void }) {
   return null
 }
 
-export function LocationPicker({ value, onChange, disabled = false, height = 360 }: Props) {
+export function LocationPicker({
+  value,
+  onChange,
+  disabled = false,
+  height = 360,
+  autoLocate = true,
+}: Props) {
   const [focus, setFocus] = useState<LatLng | null>(value)
   const [status, setStatus] = useState<GeoStatus>('idle')
 
+  // Ref agar callback async (GPS, drag) selalu membaca nilai terbaru dan tidak mengubah apa pun di mode lihat.
   const onChangeRef = useRef(onChange)
+  const disabledRef = useRef(disabled)
   useEffect(() => {
     onChangeRef.current = onChange
+    disabledRef.current = disabled
   })
 
   const locate = useCallback(() => {
+    if (disabledRef.current) return
     if (!navigator.geolocation) {
       setStatus('unsupported')
       return
@@ -80,12 +104,22 @@ export function LocationPicker({ value, onChange, disabled = false, height = 360
     setStatus('locating')
     navigator.geolocation.getCurrentPosition(
       (p) => {
+        if (disabledRef.current) {
+          setStatus('idle')
+          return // user sudah keluar dari mode edit, abaikan hasil GPS
+        }
         const pos = normalize({ lat: p.coords.latitude, lng: p.coords.longitude })
         onChangeRef.current(pos)
         setFocus(pos)
         setStatus('idle')
       },
-      (err) => setStatus(err.code === err.PERMISSION_DENIED ? 'denied' : 'error'),
+      (err) => {
+        if (disabledRef.current) {
+          setStatus('idle')
+          return
+        }
+        setStatus(err.code === err.PERMISSION_DENIED ? 'denied' : 'error')
+      },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
     )
   }, [])
@@ -98,15 +132,16 @@ export function LocationPicker({ value, onChange, disabled = false, height = 360
     }
   }, [disabled, value])
 
-  // Saat mode edit dimulai dan outlet belum punya koordinat: minta izin lokasi otomatis.
+  // Saat mode edit dimulai dan outlet belum punya koordinat: minta izin lokasi otomatis (jika diizinkan).
   useEffect(() => {
-    if (!disabled && !value) locate()
+    if (autoLocate && !disabled && !value) locate()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disabled])
 
   const markerHandlers = useMemo(
     () => ({
       dragend(e: L.LeafletEvent) {
+        if (disabledRef.current) return
         onChangeRef.current(normalize((e.target as L.Marker).getLatLng()))
       },
     }),
@@ -169,11 +204,36 @@ export function LocationPicker({ value, onChange, disabled = false, height = 360
               style={{ height: '100%', width: '100%', borderRadius: 8 }}
             >
               <AttributionControl prefix={false} position="bottomright" />
-              <TileLayer
-                url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                attribution="Tiles &copy; Esri"
-                maxZoom={19}
-              />
+
+              <LayersControl position="topright">
+                <LayersControl.BaseLayer name="Peta Jalan" checked>
+                  <TileLayer
+                    url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    attribution="&copy; OpenStreetMap contributors"
+                    maxZoom={19}
+                  />
+                </LayersControl.BaseLayer>
+
+                <LayersControl.BaseLayer name="Satelit">
+                  <TileLayer
+                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                    attribution="Tiles &copy; Esri"
+                    maxZoom={19}
+                  />
+                </LayersControl.BaseLayer>
+
+                {/* checked = aktif secara default. zIndex tinggi agar label tetap di atas peta dasar
+                    walaupun user berganti Peta Jalan <-> Satelit. */}
+                <LayersControl.Overlay checked name="Label wilayah">
+                  <TileLayer
+                    url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+                    attribution="Labels &copy; Esri"
+                    maxZoom={19}
+                    zIndex={10}
+                  />
+                </LayersControl.Overlay>
+              </LayersControl>
+
               <MapController target={focus} />
               {!disabled && <ClickToMove onPick={onChange} />}
               {value && (

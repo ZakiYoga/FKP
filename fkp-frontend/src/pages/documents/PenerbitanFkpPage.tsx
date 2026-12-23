@@ -3,14 +3,15 @@ import { useNavigate } from 'react-router-dom'
 import {
   FileText, Download, Filter, Calendar,
   ChevronDown, X, ExternalLink, Loader2,
+  Printer,
 } from 'lucide-react'
 import { useFkpPenerbitan } from '@/hooks/useFkp'
 import { StatusBadge } from '@/components/ui/Badge'
 import { PageLoader } from '@/components/ui/Spinner'
 import { formatDateTime } from '@/lib/utils'
-import toast from 'react-hot-toast'
 import api from '@/lib/axios'
 import PageHeader from '@/components/ui/PageHeader'
+import { toast } from '@/lib/toast'
 
 // Status yang valid untuk filter dropdown
 const PENERBITAN_STATUSES: { value: string; label: string }[] = [
@@ -88,7 +89,7 @@ export function PenerbitanFkpPage() {
         actions={
           <button
             onClick={() => setShowFilter(v => !v)}
-            className={`btn-secondary btn-sm flex items-center gap-1.5 ${hasFilter ? 'border-brand-400 text-brand-700' : ''}`}
+            className={`btn-outline btn-sm flex items-center gap-1.5 ${hasFilter ? 'border-brand-400 text-brand-700' : ''}`}
           >
             <Filter className="w-4 h-4" />
             Filter
@@ -167,7 +168,7 @@ export function PenerbitanFkpPage() {
               {hasFilter ? 'Tidak ada FKP yang cocok dengan filter.' : 'Belum ada FKP yang bisa diterbitkan.'}
             </p>
             {hasFilter && (
-              <button onClick={clearFilter} className="btn-secondary btn-sm mt-3 mx-auto">
+              <button onClick={clearFilter} className="btn-outline btn-sm mt-3 mx-auto">
                 Reset Filter
               </button>
             )}
@@ -192,7 +193,7 @@ export function PenerbitanFkpPage() {
                   <th className="text-left px-4 py-3 font-semibold text-gray-600 text-xs uppercase tracking-wide">
                     Tgl Pengajuan
                   </th>
-                  <th className="text-right px-4 py-3 font-semibold text-gray-600 text-xs uppercase tracking-wide">
+                  <th className="text-center px-4 py-3 font-semibold text-gray-600 text-xs uppercase tracking-wide">
                     Aksi
                   </th>
                 </tr>

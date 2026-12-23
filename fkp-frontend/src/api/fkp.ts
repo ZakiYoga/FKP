@@ -1,4 +1,5 @@
 import api from '@/lib/axios'
+import type { TtdPayload } from '@/types/signature'
 import type {
   FkpDetail,
   FkpListItem,
@@ -13,6 +14,13 @@ import type {
   JalurFkp,
   TahapPcs,
 } from '@/types'
+
+// Tanda tangan digital: ttd_asset_id + password_konfirmasi dikirim BERPASANGAN dan hanya
+// pada aksi yang menandatangani (backend menolak 422 bila hanya salah satu). Tanpa ttd,
+// body tidak diubah sama sekali (aksi menolak / jalur pcs / APSM pengaju=reviewer).
+export function denganTtd<T extends object>(data: T, ttd?: TtdPayload): T & Partial<TtdPayload> {
+  return ttd ? { ...data, ...ttd } : data
+}
 
 export interface FkpListParams {
   status?: string
@@ -67,7 +75,7 @@ export const fkpApi = {
 
   update: async (
     id: string,
-    data: { outlet_id?: string | null; jalur?: JalurFkp; pcs_tahap?: TahapPcs; catatan_distributor?: string | null },
+    data: { outlet_id?: string | null; catatan_distributor?: string | null },
   ): Promise<FkpDetail> => {
     const res = await api.patch<FkpDetail>(`/fkp/${id}`, data)
     return res.data
@@ -93,10 +101,7 @@ export const fkpApi = {
   },
 
   // ── Upload Attachment ──────────────────────────────────────────────────
-  // fkpItemId opsional — jika diisi, foto dikaitkan ke item tertentu.
-  // tipeDokumen opsional — default backend: 'foto_keluhan' kalau tidak diisi.
-  // [FIX] tipe_dokumen sebelumnya tidak pernah dikirim FE sama sekali
-  // (endpoint BE menerimanya sebagai query param, bukan bagian FormData).
+  // tipeDokumen opsional — default backend: 'foto_keluhan'. Dikirim sebagai query param.
   uploadAttachment: async (
     fkpId: string,
     file: File,
@@ -122,18 +127,20 @@ export const fkpApi = {
   // ── Transisi Status ────────────────────────────────────────────────────
 
   // draft / need_revision → submitted
-  submit: async (id: string): Promise<FkpDetail> => {
-    const res = await api.post<FkpDetail>(`/fkp/${id}/submit`)
+  // ttd wajib untuk FKP zak/ball/karton; FKP jalur pcs dikirim tanpa body.
+  submit: async (id: string, ttd?: TtdPayload): Promise<FkpDetail> => {
+    const res = await api.post<FkpDetail>(`/fkp/${id}/submit`, ttd ? { ...ttd } : undefined)
     return res.data
   },
 
   // submitted → apsm_reviewed
-  apsmReview: (id: string, data: ApsmReviewPayload) =>
-    api.post<FkpDetail>(`/fkp/${id}/apsm-review`, data).then((r) => r.data),
+  apsmReview: (id: string, data: ApsmReviewPayload, ttd?: TtdPayload) =>
+    api.post<FkpDetail>(`/fkp/${id}/apsm-review`, denganTtd(data, ttd)).then((r) => r.data),
 
-  // apsm_reviewed → rsm_approval_investigasi
-  adminHoReview: (id: string, data: AdminHoReviewPayload) =>
-    api.post<FkpDetail>(`/fkp/${id}/admin-ho-review`, data).then((r) => r.data),
+  // apsm_reviewed → rsm_approval_final (jalur RSM, wajib sudah ada resolusi)
+  //              | rsm_approval_investigasi (jalur Direktur)
+  adminHoReview: (id: string, data: AdminHoReviewPayload, ttd?: TtdPayload) =>
+    api.post<FkpDetail>(`/fkp/${id}/admin-ho-review`, denganTtd(data, ttd)).then((r) => r.data),
 
   // rsm_approval_investigasi → in_investigation (disetujui) | rejected (ditolak)
   rsmApproveInvestigasi: (
@@ -142,21 +149,22 @@ export const fkpApi = {
   ) =>
     api.post<FkpDetail>(`/fkp/${id}/rsm-approve-investigasi`, data).then((r) => r.data),
 
-  // BARU — Jalur cepat: rsm_approval_final → accepted (disetujui) | rejected (ditolak)
-  // Resolusi BELUM ADA di titik ini — beda dari rsmApproveResolusi.
+  // Jalur RSM: rsm_approval_final → accepted (disetujui) | rejected (ditolak)
+  // Resolusi sudah dibuat Admin HO sebelum FKP diteruskan.
+  // ttd hanya dikirim saat disetujui (menolak: field diabaikan server dan password tidak diverifikasi)
   rsmApproveFinal: (
     id: string,
     data: { disetujui: boolean; catatan?: string | null },
+    ttd?: TtdPayload,
   ) =>
-    api.post<FkpDetail>(`/fkp/${id}/rsm-approve-final`, data).then((r) => r.data),
+    api.post<FkpDetail>(`/fkp/${id}/rsm-approve-final`, denganTtd(data, ttd)).then((r) => r.data),
 
   // in_investigation → investigated
   qcInvestigasi: (id: string, data: QcInvestigasiPayload) =>
     api.post<FkpDetail>(`/fkp/${id}/qc-investigasi`, data).then((r) => r.data),
 
-  // BARU — Jalur cepat: catatan investigasi QC paralel, TIDAK mengubah status.
-  // Bisa dipanggil QC kapan saja setelah FKP masuk jalur cepat (rsm_approval_final
-  // s/d closed) — murni dokumentasi/insight, tidak menahan proses lain.
+  // Jalur RSM: catatan investigasi QC paralel, TIDAK mengubah status.
+  // Valid saat rsm_approval_final, accepted, in_process.
   qcCatatanParalel: (id: string, data: QcInvestigasiPayload) =>
     api.post<FkpDetail>(`/fkp/${id}/qc-catatan-paralel`, data).then((r) => r.data),
 
@@ -169,34 +177,22 @@ export const fkpApi = {
       .then((r) => r.data),
 
   // rsm_approval_resolusi → direktur_approval (disetujui) | rejected (ditolak)
+  // ttd hanya dikirim saat disetujui
   rsmApproveResolusi: (
     id: string,
     data: { disetujui: boolean; catatan?: string | null },
+    ttd?: TtdPayload,
   ) =>
-    api.post<FkpDetail>(`/fkp/${id}/rsm-approve-resolusi`, data).then((r) => r.data),
+    api.post<FkpDetail>(`/fkp/${id}/rsm-approve-resolusi`, denganTtd(data, ttd)).then((r) => r.data),
 
   // direktur_approval → accepted (disetujui) | rejected (ditolak)
+  // ttd hanya dikirim saat disetujui
   direkturApprove: (
     id: string,
     data: { disetujui: boolean; catatan?: string | null },
+    ttd?: TtdPayload,
   ) =>
-    api.post<FkpDetail>(`/fkp/${id}/direktur-approve`, data).then((r) => r.data),
-
-  // accepted → in_process (hanya stub; lihat catatan DEPRECATED di bawah)
-  // [DEPRECATED] Backend sekarang stub yang forward ke buat_resolusi() dan
-  // TIDAK PERNAH lagi memindahkan status (lihat catatan di
-  // fkp_service.update_pengiriman()). Untuk tukar_barang pakai
-  // warehouseApi.create(), untuk potong_tagihan pakai financeApi.terbitkanInvoice().
-  updatePengiriman: (
-    id: string,
-    data: {
-      resi_pengiriman?: string | null
-      ekspedisi?: string | null
-      nomor_surat_jalan?: string | null
-      catatan?: string | null
-    },
-  ) =>
-    api.post<FkpDetail>(`/fkp/${id}/update-pengiriman`, data).then((r) => r.data),
+    api.post<FkpDetail>(`/fkp/${id}/direktur-approve`, denganTtd(data, ttd)).then((r) => r.data),
 
   updateDetailResolusi: (
     id: string,
@@ -246,13 +242,4 @@ export const fkpApi = {
   // Selalu pakai openAuthenticatedFile() — endpoint ini butuh Authorization
   // header, bukan url_file mentah dari FkpDocumentResponse.
   beritaAcaraPdfPath: (id: string): string => `/api/fkp/${id}/berita-acara/pdf`,
-
-  // Input nomor surat jalan (resolusi tukar_barang)
-  // [DEPRECATED] Menulis ke fkp_complaints.nomor_surat_jalan yang sudah tidak
-  // dipakai lagi — gantinya lihat warehouseApi (api/warehouse.ts). Endpoint BE
-  // masih ada untuk backward-compat tapi jangan dipakai di alur baru.
-  inputSuratJalan: (id: string, nomor_surat_jalan: string) =>
-    api
-      .patch<FkpDetail>(`/fkp/${id}/surat-jalan`, { nomor_surat_jalan })
-      .then((r) => r.data),
 }

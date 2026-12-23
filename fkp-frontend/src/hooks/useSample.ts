@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { sampleApi } from '@/api/sample'
 import { fkpKeys } from '@/hooks/useFkp'
+import { investigasiKeys } from '@/hooks/useInvestigasiQc'
+import { sampleInboxKeys } from '@/hooks/useSampleInbox'
 import { getErrorMessage } from '@/lib/utils'
 import { notifications } from '@mantine/notifications'
 import type {
   SampleCreatePayload,
   SampleReceivePayload,
-  SampleExaminePayload,
   SampleCancelPayload,
 } from '@/types'
 
@@ -21,9 +22,13 @@ export const sampleKeys = {
 // langsung muncul di fkp.attachments — jadi setiap mutation di sini juga
 // invalidate fkpKeys.detail supaya lampiran & qty_disetujui ikut ter-refresh
 // di halaman detail FKP tanpa perlu reload manual.
+// examine_sample di backend membuat/menautkan hasil uji, jadi cache Lab QC
+// (investigasiKeys) dan inbox sample juga disegarkan.
 function invalidateAll(qc: ReturnType<typeof useQueryClient>, fkpId: string) {
   qc.invalidateQueries({ queryKey: sampleKeys.list(fkpId) })
   qc.invalidateQueries({ queryKey: fkpKeys.detail(fkpId) })
+  qc.invalidateQueries({ queryKey: investigasiKeys.detail(fkpId) })
+  qc.invalidateQueries({ queryKey: sampleInboxKeys.all })
 }
 
 // ── List & Detail ────────────────────────────────────────────────────────
@@ -105,10 +110,10 @@ export function useStartSampleReview(fkpId: string) {
 }
 
 export function useExamineSample(fkpId: string) {
-  return useSampleMutation<{ sampleId: string; data: SampleExaminePayload }>(
+  return useSampleMutation<string>(
     fkpId,
-    ({ sampleId, data }) => sampleApi.examine(fkpId, sampleId, data),
-    'Hasil pemeriksaan sample disimpan.',
+    (sampleId) => sampleApi.examine(fkpId, sampleId),
+    'Pemeriksaan sample ditandai selesai.',
   )
 }
 

@@ -118,7 +118,7 @@ export function FkpQrCode({ fkpId, nomorFkp }: FkpQrCodeProps) {
         <div className="flex gap-2 w-full">
           <button
             onClick={handleDownload}
-            className="flex-1 btn-secondary btn-sm flex items-center justify-center gap-1.5 text-xs"
+            className="flex-1 btn-outline btn-sm flex items-center justify-center gap-1.5 text-xs"
             title="Download QR sebagai PNG"
           >
             <Download className="w-3.5 h-3.5" />
@@ -126,7 +126,7 @@ export function FkpQrCode({ fkpId, nomorFkp }: FkpQrCodeProps) {
           </button>
           <button
             onClick={handleCopy}
-            className="flex-1 btn-secondary btn-sm flex items-center justify-center gap-1.5 text-xs"
+            className="flex-1 btn-outline btn-sm flex items-center justify-center gap-1.5 text-xs"
             title="Salin URL tracking"
           >
             {copied ? (

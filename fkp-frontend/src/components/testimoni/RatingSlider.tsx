@@ -7,6 +7,7 @@ import type { RatingSliderProps } from '@/types/slider'
 export function RatingSlider({
   question = 'Seberapa puas Anda?',
   label = 'Pertanyaan 1',
+  questionClassName = 'text-[14px] font-medium text-gray-800',
   onSubmit,
   onChange,
   defaultValue = null,
@@ -62,17 +63,17 @@ export function RatingSlider({
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col">
       {/* Header: label + pertanyaan + badge */}
-      <div className="flex items-start justify-between gap-3 mb-3">
+      <div className="flex items-center justify-between gap-3 mb-3">
         <div className="flex-1">
           {label && (
-            <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400 mb-1">
+            <p className="text-sm font-medium capitalize tracking-wide text-gray-600 dark:text-400 mb-1">
               {label}
             </p>
           )}
           {question && (
-            <p className="text-[14px] font-medium text-gray-800 leading-snug">{question}</p>
+            <p className={`${questionClassName} leading-snug`}>{question}</p>
           )}
         </div>
 
@@ -110,95 +111,48 @@ export function RatingSlider({
       </div>
 
       {/* Track + Nodes area */}
-      <div className="relative" style={{ height: 90 }}>
+      <div className="relative h-10 sm:h-18 md:h-20 lg:h-22.5">
 
         {/* Track line — z-index: 1 */}
         <div
-          className="absolute left-6.5 right-6.5"
-          style={{ top: 26, height: 4, background: '#DDDCD8', borderRadius: 2, zIndex: 1 }}
+          className="absolute left-6.5 right-6.5 top-4 sm:top-5 md:top-7.5 z-10 h-1 overflow-hidden rounded-sm bg-[#DDDCD8] dark:bg-gray-700"
         >
           <motion.div
             animate={{ width: getTrackFillPercent(value) }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+            transition={{
+              type: 'spring',
+              stiffness: 300,
+              damping: 30,
+            }}
+            className="h-[90%] rounded-none transition-colors duration-300"
             style={{
-              height: '100%',
-              borderRadius: 2,
-              background: cfg?.color ?? '#DDDCD8',
-              transition: 'background 0.3s',
+              backgroundColor: cfg?.color ?? 'var(--rating-track-color)',
             }}
           />
         </div>
 
-        {/* Mantine Slider — drag layer, z-index: 15, di bawah emoji nodes */}
-        {!readonly && (
-          <div
-            className="absolute"
-            style={{
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 56,
-              zIndex: 15,
-              pointerEvents: 'none', // container tidak block event emoji
-            }}
-          >
-            <Slider
-              min={1}
-              max={5}
-              step={1}
-              value={value ?? 1}
-              onChange={handlePick}
-              style={{ position: 'absolute', left: 26, right: 26, top: 18 }}
-              styles={{
-                root: {
-                  pointerEvents: 'all', // slider root tetap menerima drag
-                  cursor: 'grab',
-                },
-                track: {
-                  background: '#DDDCD8',
-                  '&::before': { background: '#000' },
-                },
-                bar: { background: '#DDDCD8' },
-                thumb: {
-                  background: 'transparent',
-                  border: 'none',
-                  boxShadow: 'none',
-                  width: 52,
-                  height: 52,
-                  cursor: 'grab',
-                  '&:active': { cursor: 'grabbing' },
-                },
-              }}
-            />
-          </div>
-        )}
-
         {/* Emoji nodes — z-index: 20, parent pointer-events: none agar drag tembus ke slider */}
-        <div className="absolute inset-x-0 top-0 flex justify-between items-start pointer-events-none">
+        <div className="absolute inset-x-0 top-0 flex items-start justify-between pointer-events-none">
           {RATING_CONFIGS.map((r) => {
             const isActive = value === r.value
+
             return (
               <div
                 key={r.value}
-                className="flex flex-col items-center gap-1"
-                style={{
-                  width: 70,
-                  pointerEvents: 'auto', // tiap node tetap bisa diklik
-                  zIndex: 20,
-                }}
+                className="z-20 flex w-17.5 flex-col items-center gap-1 pointer-events-auto"
                 onClick={() => handlePick(r.value)}
               >
                 <motion.div
                   animate={{
-                    backgroundColor: isActive ? r.color : '#DDDCD8',
+                    backgroundColor: isActive ? r.color : 'var(--rating-node-bg)',
                     boxShadow: isActive
                       ? `0 0 0 4px ${r.glow}`
                       : '0 0 0 0px transparent',
                   }}
                   whileHover={!readonly && !isActive ? { scale: 1.1 } : {}}
                   transition={{ duration: 0.25 }}
-                  className="flex items-center justify-center rounded-full cursor-pointer select-none overflow-hidden"
-                  style={{ width: 70, height: 70, padding: 10 }}
+                  className="flex h-[38px] w-[38px] sm:w-[48px] sm:h-[48px] md:w-[52px] md:h-[52px] lg:w-[60px] lg:h-[60px] cursor-pointer select-none items-center justify-center overflow-hidden rounded-full p-1.5 md:p-2 outline-none focus:outline-none focus:ring-0"
+                  tabIndex={-1}
                 >
                   <AnimatePresence mode="wait">
                     {isActive ? (
@@ -207,9 +161,16 @@ export function RatingSlider({
                         src={r.image}
                         alt={r.label}
                         initial={{ scale: 0.65, opacity: 0.6 }}
-                        animate={{ scale: [0.65, 1.18, 0.94, 1.05, 1], opacity: 1 }}
-                        transition={{ type: 'spring', stiffness: 400, damping: 15 }}
-                        style={{ width: '100%', height: '100%', objectFit: 'contain', filter: 'none' }}
+                        animate={{
+                          scale: [0.65, 1.18, 0.94, 1.05, 1],
+                          opacity: 1,
+                        }}
+                        transition={{
+                          type: 'spring',
+                          stiffness: 400,
+                          damping: 15,
+                        }}
+                        className="h-full w-full object-contain"
                         draggable={false}
                       />
                     ) : (
@@ -219,12 +180,7 @@ export function RatingSlider({
                         alt={r.label}
                         loading="eager"
                         fetchPriority="high"
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'contain',
-                          filter: 'grayscale(1) opacity(0.55)',
-                        }}
+                        className="h-full w-full object-contain grayscale bg-gray-300 dark:bg-gray-700 rounded-full md:p-1.5"
                         draggable={false}
                       />
                     )}
@@ -232,7 +188,7 @@ export function RatingSlider({
                 </motion.div>
 
                 {/* Label */}
-                <div style={{ height: 18, overflow: 'hidden' }}>
+                <div className="h-4.5 hidden sm:flex overflow-hidden">
                   <AnimatePresence>
                     {isActive && (
                       <motion.span
@@ -241,8 +197,8 @@ export function RatingSlider({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -4 }}
                         transition={{ duration: 0.25, ease: 'easeOut' }}
-                        className="block text-center whitespace-nowrap"
-                        style={{ fontSize: 11, fontWeight: 600, color: r.color, lineHeight: '18px' }}
+                        className="block whitespace-nowrap text-center text-[10px] font-semibold leading-4.5"
+                        style={{ color: r.color }}
                       >
                         {r.label}
                       </motion.span>

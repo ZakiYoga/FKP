@@ -79,31 +79,31 @@ export function FkpListPage() {
     <div className="space-y-6 animate-fade-in">
 
       {/* Page header */}
-        <PageHeader
-          title="Formulir Keluhan Produk"
-          description="Kelola dan pantau semua pengajuan keluhan produk"
-          actions={
-            <div className="flex items-center gap-2">
-              {CAN_EXPORT.includes(kodeRole) && (
-                <button
-                  onClick={() => exportMut.mutate(params)}
-                  disabled={exportMut.isPending}
-                  className="btn-secondary text-white p-2 px-4 gap-1 bg-green-600 hover:bg-green-700"
-                >
-                  <Download className="w-4 h-4" />
-                  {exportMut.isPending ? ('Menyiapkan...') : (<>Download<span className='hidden md:flex'>Excel</span></>)}
-                </button>
-              )}
+      <PageHeader
+        title="Formulir Keluhan Produk"
+        description="Kelola dan pantau semua pengajuan keluhan produk"
+        actions={
+          <div className="flex items-center gap-2">
+            {CAN_EXPORT.includes(kodeRole) && (
+              <button
+                onClick={() => exportMut.mutate(params)}
+                disabled={exportMut.isPending}
+                className="btn-outline text-white p-2 px-4 gap-1 bg-green-600 hover:bg-green-700"
+              >
+                <Download className="w-4 h-4" />
+                {exportMut.isPending ? ('Menyiapkan...') : (<>Download<span className='hidden md:flex'>Excel</span></>)}
+              </button>
+            )}
 
-              {CAN_CREATE.includes(kodeRole) && (
-                <button onClick={() => navigate('/fkp/baru')} className="btn-primary">
-                  <Plus className="w-4 h-4" />
-                  Buat FKP
-                </button>
-              )}
-            </div>
-          }
-        />
+            {CAN_CREATE.includes(kodeRole) && (
+              <button onClick={() => navigate('/fkp/baru')} className="btn-primary">
+                <Plus className="w-4 h-4" />
+                Buat FKP
+              </button>
+            )}
+          </div>
+        }
+      />
 
       {/* Filter bar — TIDAK berubah dari sebelumnya */}
       <FkpFilterBar

@@ -4,7 +4,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { TIPE_DOKUMEN_OPTIONS } from '@/constants/fkpAttachment'
-import toast from 'react-hot-toast'
+import { toast } from '@/lib/toast'
 
 interface Props {
     isOpen: boolean
@@ -163,7 +163,7 @@ export function AttachmentUploadModal({
                 />
 
                 <div className="flex gap-2 justify-end pt-2">
-                    <button onClick={resetAndClose} className="btn-secondary" disabled={isUploading}>
+                    <button onClick={resetAndClose} className="btn-outline" disabled={isUploading}>
                         Batal
                     </button>
                     <button onClick={handleSubmit} className="btn-primary" disabled={isUploading || !file}>

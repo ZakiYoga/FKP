@@ -524,6 +524,7 @@ export function ProfileSection({
         closeOnClickOutside={!emailSaving}
         closeOnEscape={!emailSaving}
         centered
+        className='bg-white'
       >
         <form onSubmit={handleChangeEmail} noValidate>
           <Stack gap="md">

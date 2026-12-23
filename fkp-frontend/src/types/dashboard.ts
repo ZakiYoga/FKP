@@ -194,6 +194,44 @@ export interface DashboardSummary {
   rating: RatingSummary | null
 }
 
+/** Rentang periode yang dipakai backend (hari kalender WIB, inklusif). */
+export interface PeriodeInfo {
+  dari: string
+  sampai: string
+  /** Jumlah hari inklusif. */
+  hari: number
+}
+
+/**
+ * Respons `GET /dashboard/analytics?dari=&sampai=`: data yang mengikuti filter
+ * periode. Tidak di-polling; di-cache menurut (dari, sampai).
+ */
+export interface DashboardAnalytics {
+  role: DashboardRole
+  generated_at: string
+  periode: PeriodeInfo
+  kpis: Record<string, KpiItem>
+  categories: Record<string, CategoryDatum[]>
+  series: Record<string, TimeSeries>
+  rankings: Record<string, RankItem[]>
+  rating: RatingSummary | null
+}
+
+/** Gabungan summary + analytics yang dibaca widget. */
+export interface DashboardView {
+  scope_label: string
+  generated_at: string
+  kpis: Record<string, KpiItem>
+  categories: Record<string, CategoryDatum[]>
+  series: Record<string, TimeSeries>
+  queues: Record<string, Queue>
+  rankings: Record<string, RankItem[]>
+  stages: Record<string, StageDatum[]>
+  aging: Record<string, AgingBucket[]>
+  recent: RecentFkp[]
+  rating: RatingSummary | null
+}
+
 /** Satu FKP untuk widget kalender (GET /dashboard/calendar?bulan=YYYY-MM). */
 export interface CalendarFkp {
   id: string

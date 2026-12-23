@@ -1,6 +1,7 @@
 import { NavItem } from "@/types/navItems";
-import { Bell, Building2, ClipboardList, FileText, FilePen, GitBranch, LayoutDashboard, MapPin, MessageSquareQuote, Package, PackageCheck, Route, Settings, Store, Truck, Users, Microscope, } from "lucide-react";
+import { Bell, Building2, ClipboardList, FileText, FilePen, GitBranch, Inbox, LayoutDashboard, MapPin, MessageSquareQuote, Package, PackageCheck, Route, Settings, Store, Truck, Users, Microscope, } from "lucide-react";
 import { ROLE_PENANGAN_PCS } from "@/constants/fkpPcs";
+import { LAB_QC_VIEW_ROLES } from "@/constants/labQc";
 
 export const NAV_ITEMS: NavItem[] = [
     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -27,7 +28,11 @@ export const NAV_ITEMS: NavItem[] = [
     },
     {
         label: 'Lab QC', href: '/investigasi-qc', icon: Microscope,
-        roles: ['superadmin', 'qc']
+        roles: LAB_QC_VIEW_ROLES
+    },
+    {
+        label: 'Sample Masuk', href: '/sample-masuk', icon: Inbox,
+        roles: ['warehouse', 'qc', 'admin_ho', 'superadmin']
     },
     {
         label: 'Surat Jalan', href: '/surat-jalan', icon: Truck,

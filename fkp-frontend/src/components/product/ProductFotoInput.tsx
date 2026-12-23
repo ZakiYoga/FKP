@@ -77,7 +77,7 @@ export function ProductFotoInput({
           />
           <button
             type="button"
-            className="btn-secondary btn-sm"
+            className="btn-outline btn-sm"
             onClick={() => inputRef.current?.click()}
             disabled={disabled}
           >

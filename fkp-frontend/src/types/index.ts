@@ -96,13 +96,8 @@ export type StatusItem = 'pending' | 'diterima' | 'ditolak'
 
 // ─── Sample Keluhan — dropdown bertingkat (BARU) ─────────────────────────────
 // Cermin enum backend AdaSampleKeluhan / KondisiSample (app/models/fkp.py).
-export type AdaSampleKeluhan = 'ada' | 'tidak_ada'
+export type AdaSampleKeluhan = 'ada' | 'foto'
 export type KondisiSample = 'utuh' | 'terbuka' | 'kemasan_plastik' | 'lainnya'
-
-export const ADA_SAMPLE_KELUHAN_LABEL: Record<AdaSampleKeluhan, string> = {
-  ada: 'Ada',
-  tidak_ada: 'Tidak Ada',
-}
 
 export const KONDISI_SAMPLE_LABEL: Record<KondisiSample, string> = {
   utuh: 'Kemasan Utuh (segel)',
@@ -238,6 +233,7 @@ export interface Distributor {
   status: string
   created_at?: string
   updated_at?: string
+  pic_user_id?: string | null
 }
 
 export interface Outlet {
@@ -259,6 +255,7 @@ export interface Outlet {
   kelurahan_id?: number | null
   created_at?: string
   updated_at?: string
+  wilayah?: WilayahLengkap | null
 }
 
 // ─── PROFILE: DISTRIBUTOR ────────────────────────────────────────────────────
@@ -568,12 +565,12 @@ export interface AdminHoReviewPayload {
 export interface QcInvestigasiPayload {
   sumber_ketidaksesuaian: 'internal' | 'pelanggan'
   catatan_qc?: string | null
-  item_results?: Array<{
+  item_results?: {
     item_id: string
     persentase_disetujui_qc?: number | null
     catatan_qc?: string | null
     alasan_penolakan?: string | null
-  }>
+  }[]
   catatan?: string | null
 }
 
@@ -683,8 +680,9 @@ export interface SampleShipment {
   diperiksa_oleh: string | null
   tanggal_mulai_periksa: string | null
   tanggal_selesai_periksa: string | null
-  // INTERNAL ONLY — backend menyaring jadi null untuk role outlet/distributor/sc_spv.
-  hasil_pemeriksaan: string | null
+  // Tautan ke hasil uji (Lab QC). INTERNAL ONLY — backend menyaring jadi null untuk
+  // role outlet/distributor/sc_spv. Backend sudah TIDAK mengirim hasil_pemeriksaan lagi.
+  hasil_uji_id: string | null
 
   alasan_batal: string | null
   dibatalkan_oleh: string | null
@@ -708,9 +706,6 @@ export interface SampleReceivePayload {
   catatan_warehouse?: string | null
 }
 
-export interface SampleExaminePayload {
-  hasil_pemeriksaan: string
-}
 
 export interface SampleCancelPayload {
   alasan_batal: string
@@ -845,9 +840,9 @@ export interface InvoiceResponse {
 export interface ProsesFinancePayload {
   catatan?: string | null
 }
- 
+
 // ─── SURAT JALAN INBOX (halaman /surat-jalan) ───────────────────────────────
- 
+
 export interface SuratJalanInboxItem extends WarehouseSuratJalan {
   nomor_fkp: string
   fkp_status: FkpStatusKey
@@ -856,13 +851,13 @@ export interface SuratJalanInboxItem extends WarehouseSuratJalan {
   jumlah_item: number
   total_qty: number
 }
- 
+
 export interface SuratJalanSummary {
   counts: Record<SuratJalanStatusKey, number>
   total: number
   perlu_dibuat: number
 }
- 
+
 export interface PendingSjItem {
   fkp_item_id: string
   nama_produk: string
@@ -873,7 +868,7 @@ export interface PendingSjItem {
   qty_terkirim: number
   sisa_kuota: number
 }
- 
+
 export interface PendingSjFkp {
   fkp_id: string
   nomor_fkp: string
@@ -891,7 +886,7 @@ export interface PendingSjFkp {
   items: PendingSjItem[]
   jumlah_sj_terbit: number
 }
- 
+
 export interface SuratJalanInboxParams {
   page?: number
   page_size?: number
@@ -900,9 +895,37 @@ export interface SuratJalanInboxParams {
   tanggal_dari?: string
   tanggal_sampai?: string
 }
- 
+
 export interface PendingSjParams {
   page?: number
   page_size?: number
   search?: string
+}
+
+export interface SampleInboxItem extends SampleShipment {
+  nomor_fkp: string
+  fkp_status: FkpStatusKey
+  nama_produk: string
+  jenis_kemasan: string | null
+  qty_item_keluhan: number
+  distributor_nama: string | null
+  distributor_kode: string | null
+  outlet_nama: string | null
+  outlet_kode: string | null
+  pengirim_nama: string | null
+  jumlah_dokumen: number
+}
+
+export interface SampleStatusSummary {
+  counts: Record<SampleStatusKey, number>
+  total: number
+}
+
+export interface SampleInboxParams {
+  page?: number
+  page_size?: number
+  status?: string // satu atau beberapa status dipisah koma
+  search?: string
+  tanggal_dari?: string
+  tanggal_sampai?: string
 }

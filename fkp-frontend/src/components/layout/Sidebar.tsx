@@ -99,7 +99,7 @@ export function Sidebar({ collapsed, onToggle, isMobile = false }: SidebarProps)
         {!collapsed && (
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold leading-[1.3] text-white">FKP SaktiFood</p>
-            <p className="text-xs leading-[1.2] text-blue-400">Sistem Keluhan Produk</p>
+            <p className="text-xs leading-[1.2] text-secondary-500">Sistem Keluhan Produk</p>
           </div>
         )}
 

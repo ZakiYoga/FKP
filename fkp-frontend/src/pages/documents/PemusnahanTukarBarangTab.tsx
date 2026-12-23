@@ -1,12 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// src/pages/documents/PemusnahanTukarBarangTab.tsx
-//
-// Konten form "Berita Acara Pemusnahan dan Tukar Barang" (SPP/QC/FORM 26).
-// Ini adalah ISI ASLI BaManualPage.tsx SEBELUM ditambahkan tab BAPKP —
-// logic TIDAK DIUBAH sama sekali, hanya dipindah ke komponen terpisah
-// (dan bagian header/back-button dihapus karena sekarang jadi tanggung
-// jawab wrapper BaManualPage.tsx yang membungkus tab switcher).
-
 import { useState, useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -19,7 +11,7 @@ import { Input } from '@/components/ui/Input'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import type { BeritaAcaraItemManual, BeritaAcaraManualPayload } from '@/types'
 import api from '@/lib/axios'
-import toast from 'react-hot-toast'
+import { toast } from '@/lib/toast'
 
 // ── Konstanta ──────────────────────────────────────────────────────────────
 
@@ -229,7 +221,7 @@ export function PemusnahanTukarBarangTab() {
                         <button
                             onClick={handlePreview}
                             disabled={isDownloading}
-                            className="btn-secondary btn-sm flex items-center gap-1.5 shrink-0"
+                            className="btn-outline btn-sm flex items-center gap-1.5 shrink-0"
                         >
                             {isDownloading
                                 ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -353,7 +345,7 @@ export function PemusnahanTukarBarangTab() {
                         </h2>
                         <button
                             onClick={addItem}
-                            className="btn-secondary btn-sm flex items-center gap-1.5"
+                            className="btn-outline btn-sm flex items-center gap-1.5"
                         >
                             <Plus className="w-3.5 h-3.5" /> Tambah Baris
                         </button>
@@ -459,7 +451,7 @@ export function PemusnahanTukarBarangTab() {
                 <button
                     onClick={handlePreview}
                     disabled={isDownloading || isPending}
-                    className="btn-secondary flex items-center gap-2"
+                    className="btn-outline flex items-center gap-2"
                 >
                     {isDownloading
                         ? <Loader2 className="w-4 h-4 animate-spin" />

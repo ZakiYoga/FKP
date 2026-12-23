@@ -35,7 +35,7 @@ export function Pagination({ page, totalPages, total, pageSize, onPageChange }: 
         <button
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
-          className="btn-secondary btn-sm disabled:opacity-40"
+          className="btn-outline btn-sm disabled:opacity-40"
           aria-label="Halaman sebelumnya"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -61,7 +61,7 @@ export function Pagination({ page, totalPages, total, pageSize, onPageChange }: 
         <button
           onClick={() => onPageChange(page + 1)}
           disabled={page >= totalPages}
-          className="btn-secondary btn-sm disabled:opacity-40"
+          className="btn-outline btn-sm disabled:opacity-40"
           aria-label="Halaman berikutnya"
         >
           <ChevronRight className="w-4 h-4" />

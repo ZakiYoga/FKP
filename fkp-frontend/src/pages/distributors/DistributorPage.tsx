@@ -1,33 +1,37 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useQueries } from '@tanstack/react-query'
 import { useDebouncedValue } from '@mantine/hooks'
 import {
   distributorsPageQueryOptions,
   useCreateDistributor, useUpdateDistributor,
   useDeactivateDistributor, useActivateDistributor, useAreas,
+  useAssignableDistributorPicUsers,
 } from '@/hooks/useMasterData'
-import { Plus, Building2, Pencil, PowerOff, Phone, Mail, Power } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { Plus, Building2, Pencil, PowerOff, Phone, Mail, Power, Database, Truck } from 'lucide-react'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Modal } from '@/components/ui/Modal'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
+import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { PageLoader } from '@/components/ui/Spinner'
 import { StatusToggleBadge } from '@/components/ui/StatusToggle'
 import { DistributorFilterBar } from '@/components/distributor/DistributorFilterBar'
 import { useKodeRole } from '@/store/authStore'
+import { userBriefLabel } from '@/types/outlet'
 import type { Distributor } from '@/types'
 import { Button, Pagination } from '@mantine/core'
 import { EntityCard, EntityCardIconButton } from '@/components/ui/EntityCard'
 import PageHeader from '@/components/ui/PageHeader'
 
+// kode_distributor sengaja tidak ada: digenerate backend saat create.
 const createSchema = z.object({
   area_id: z.string().min(1, 'Area wajib dipilih'),
-  kode_distributor: z.string().min(1, 'Kode distributor wajib diisi'),
   nama_perusahaan: z.string().min(1, 'Nama perusahaan wajib diisi'),
   pemilik: z.string().min(1, 'Nama pemilik wajib diisi'),
+  pic_user_id: z.string().optional(),
   npwp: z
     .string()
     .optional()
@@ -37,9 +41,9 @@ const createSchema = z.object({
       const len = v.replace(/\D/g, '').length
       return len === 15 || len === 16
     }, 'NPWP harus 15 atau 16 digit'),
-  no_telepon: z.string().optional(),
+  no_telepon: z.string().trim().min(1, 'No. telepon wajib diisi'),
   email_perusahaan: z.string().email('Format email tidak valid').optional().or(z.literal('')),
-  alamat_lengkap: z.string().optional(),
+  alamat_lengkap: z.string().trim().min(1, 'Alamat lengkap wajib diisi'),
   kode_pos: z.string().optional(),
 })
 type CreateForm = z.infer<typeof createSchema>
@@ -152,6 +156,7 @@ export function DistributorPage() {
   const { mutate: update, isPending: isUpdating } = useUpdateDistributor(editing?.id ?? '')
   const { mutate: deactivate, isPending: isDeactivating } = useDeactivateDistributor()
   const { mutate: activate, isPending: isActivating } = useActivateDistributor()
+  const isSaving = isCreating || isUpdating
 
   const ACTION_MUTATORS: Record<DistributorActionType, MutateById> = {
     deactivate,
@@ -163,9 +168,25 @@ export function DistributorPage() {
     activate: isActivating,
   }
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<CreateForm>({
+  const { register, handleSubmit, reset, control, watch, setValue, formState: { errors } } = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
   })
+
+  const areaId = watch('area_id')
+
+
+  // Dropdown PIC: hanya dimuat saat modal terbuka dan user boleh mengelola.
+  const { data: picUsers = [] } = useAssignableDistributorPicUsers(areaId, canManage && modalOpen)
+
+  const picOptions = useMemo(() => {
+    const opts = picUsers.map((u) => ({ value: u.id, label: userBriefLabel(u) }))
+    // PIC saat ini bisa saja tidak ada di daftar (mis. akunnya nonaktif): tetap tampilkan agar tidak kosong.
+    const current = editing?.pic_user_id
+    if (current && !opts.some((o) => o.value === current)) {
+      opts.unshift({ value: current, label: 'PIC saat ini (tidak ada di daftar)' })
+    }
+    return opts
+  }, [picUsers, editing?.pic_user_id])
 
   const openCreate = () => {
     setEditing(null)
@@ -177,9 +198,9 @@ export function DistributorPage() {
     setEditing(d)
     reset({
       area_id: d.area_id,
-      kode_distributor: d.kode_distributor,
       nama_perusahaan: d.nama_perusahaan,
       pemilik: d.pemilik,
+      pic_user_id: d.pic_user_id ?? '',
       npwp: d.npwp ?? '',
       no_telepon: d.no_telepon ?? '',
       email_perusahaan: d.email_perusahaan ?? '',
@@ -195,22 +216,24 @@ export function DistributorPage() {
 
   const onSubmit = (data: CreateForm) => {
     const npwp = data.npwp?.replace(/\D/g, '') || null
+    // Create: kosong = tanpa PIC. Update: null = lepas PIC.
+    const pic_user_id = data.pic_user_id || null
 
     const createPayload = {
       ...data,
       npwp,
-      no_telepon: data.no_telepon || null,
+      pic_user_id,
+      no_telepon: data.no_telepon,
       email_perusahaan: data.email_perusahaan || null,
-      alamat_lengkap: data.alamat_lengkap || null,
+      alamat_lengkap: data.alamat_lengkap,
       kode_pos: data.kode_pos || null,
     }
 
     const updatePayload = {
       ...data,
       npwp,
-      no_telepon: data.no_telepon || undefined,
+      pic_user_id,
       email_perusahaan: data.email_perusahaan || undefined,
-      alamat_lengkap: data.alamat_lengkap || undefined,
       kode_pos: data.kode_pos || undefined,
     }
 
@@ -246,7 +269,7 @@ export function DistributorPage() {
         actions={
           canManage && (
             <div className="flex gap-2">
-              <button onClick={() => openEdit(d)} className="btn-secondary btn-sm flex-1">
+              <button onClick={() => openEdit(d)} className="btn-outline btn-sm flex-1">
                 <Pencil className="w-3.5 h-3.5" /> Edit
               </button>
               {d.status === 'aktif' ? (
@@ -346,27 +369,28 @@ export function DistributorPage() {
         size="lg"
       >
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          {/* Kode distributor digenerate backend: saat edit hanya ditampilkan (read-only, tidak dikirim). */}
+          <div className={editing ? 'grid grid-cols-2 gap-4' : ''}>
             <Select
               label="Area"
               required
               placeholder="— Pilih area —"
               error={errors.area_id?.message}
               disabled={!!editing}
-              {...register('area_id')}
+              {...register('area_id', { onChange: () => setValue('pic_user_id', '') })}
             >
               {areas.map((a) => (
                 <option key={a.id} value={a.id}>{a.kode_area}</option>
               ))}
             </Select>
-            <Input
-              label="Kode Distributor"
-              required
-              placeholder="Contoh: DIST-001"
-              error={errors.kode_distributor?.message}
-              disabled={!!editing}
-              {...register('kode_distributor')}
-            />
+            {editing && (
+              <Input
+                label="Kode Distributor"
+                value={editing.kode_distributor}
+                readOnly
+                disabled
+              />
+            )}
           </div>
           <Input
             label="Nama Perusahaan"
@@ -381,24 +405,59 @@ export function DistributorPage() {
             error={errors.pemilik?.message}
             {...register('pemilik')}
           />
+          <div>
+            <label htmlFor="pic_user_id" className="label">PIC Distributor</label>
+            <Controller
+              name="pic_user_id"
+              control={control}
+              render={({ field }) => (
+                <SearchableSelect
+                  id="pic_user_id"
+                  placeholder={areaId ? 'Cari atau pilih user' : 'Pilih area dulu'}
+                  disabled={!areaId || isSaving}
+                  options={picOptions}
+                  value={field.value || null}
+                  onChange={(v) => field.onChange(v ?? '')}
+                  onBlur={field.onBlur}
+                  ref={field.ref}
+                  error={errors.pic_user_id?.message}
+                />
+              )}
+            />
+          </div>
           <Input
             label="NPWP"
-            placeholder="15 atau 16 digit, contoh: 01.234.567.8-901.234"
+            placeholder="Masukkan NPWP perusahaan (16 digit)"
+            maxLength={16}
             inputMode="numeric"
             error={errors.npwp?.message}
             {...register('npwp')}
           />
           <div className="grid grid-cols-2 gap-4">
-            <Input label="No. Telepon" placeholder="08xxx" {...register('no_telepon')} />
+            <Input
+              label="No. Telepon"
+              required
+              placeholder="08xxx"
+              inputMode="tel"
+              error={errors.no_telepon?.message}
+              {...register('no_telepon')}
+            />
             <Input label="Email" type="email" error={errors.email_perusahaan?.message} {...register('email_perusahaan')} />
           </div>
+          <Input
+            label="Alamat Lengkap"
+            required
+            placeholder="Jl. ..."
+            error={errors.alamat_lengkap?.message}
+            {...register('alamat_lengkap')}
+          />
           <Input label="Alamat Lengkap" placeholder="Jl. ..." {...register('alamat_lengkap')} />
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={closeModal} className="btn-secondary">
+            <button type="button" onClick={closeModal} className="btn-outline">
               Batal
             </button>
-            <button type="submit" disabled={isCreating || isUpdating} className="btn-primary">
-              {isCreating || isUpdating ? 'Menyimpan...' : editing ? 'Simpan' : 'Tambah'}
+            <button type="submit" disabled={isSaving} className="btn-primary">
+              {isSaving ? 'Menyimpan...' : editing ? 'Simpan' : 'Tambah'}
             </button>
           </div>
         </form>

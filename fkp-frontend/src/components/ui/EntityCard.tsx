@@ -98,7 +98,7 @@ export function EntityCardIconButton({
       aria-label={label}
       title={label}
       className={cn(
-        'border border-gray-300 dark:border-gray-700 btn-sm rounded-lg',
+        'border p-2 border-gray-300 dark:border-gray-700 btn-sm rounded-lg',
         TONE[tone],
       )}
     >

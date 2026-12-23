@@ -154,10 +154,6 @@ export function useUpdateFkpItem(fkpId: string) {
     }) => fkpApi.updateItem(fkpId, itemId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: fkpKeys.detail(fkpId) })
-      notifications.show({
-        message: 'Item produk berhasil diupdate.',
-        color: 'green',
-      })
     },
     onError: (e) => {
       notifications.show({

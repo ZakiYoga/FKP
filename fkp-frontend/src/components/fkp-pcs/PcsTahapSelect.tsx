@@ -8,6 +8,7 @@ import {
   type FkpStatusKey,
   type TahapPcs,
 } from '@/types'
+import { Button } from '@mantine/core'
 
 interface Props {
   fkp: { id: string; status: FkpStatusKey; pcs_tahap: TahapPcs | null }
@@ -70,7 +71,7 @@ export function PcsTahapSelect({ fkp, canHandle }: Props) {
         size="lg"
       >
         {pending && (
-          <div className="space-y-2 text-sm text-gray-700">
+          <div className="space-y-2 text-sm">
             <p>
               Tahap akan menjadi <b>{TAHAP_PCS_LABEL_APSM[pending]}</b>. Tahap tidak dapat dimundurkan.
             </p>
@@ -86,17 +87,17 @@ export function PcsTahapSelect({ fkp, canHandle }: Props) {
           </div>
         )}
         <div className="flex justify-end gap-2 pt-4">
-          <button type="button" className="btn-secondary" onClick={batal} disabled={mutation.isPending}>
+          <Button type="button" className="btn-outline" onClick={batal} disabled={mutation.isPending}>
             Batal
-          </button>
+          </Button>
           {tutup ? (
-            <button type="button" className={BTN_DANGER} onClick={kirim} disabled={mutation.isPending}>
+            <Button type="button" onClick={kirim} disabled={mutation.isPending}>
               {mutation.isPending ? 'Memproses...' : 'Ya, tutup FKP'}
-            </button>
+            </Button>
           ) : (
-            <button type="button" className="btn-primary" onClick={kirim} disabled={mutation.isPending}>
+            <Button type="button" className="btn-primary" onClick={kirim} disabled={mutation.isPending}>
               {mutation.isPending ? 'Memproses...' : 'Ya, lanjutkan'}
-            </button>
+            </Button  >
           )}
         </div>
       </Modal>

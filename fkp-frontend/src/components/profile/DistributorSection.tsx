@@ -186,6 +186,7 @@ function DistributorCard({ d, showTitle }: { d: DistributorDetail; showTitle: bo
   }
 
   const handleLocationChange = (pos: LatLng) => {
+    if (fieldsDisabled) return // titik tidak boleh berubah di luar mode edit
     setValues((prev) => ({ ...prev, latitude: String(pos.lat), longitude: String(pos.lng) }))
     setErrors((prev) => ({ ...prev, latitude: undefined, longitude: undefined }))
     resolveWilayah(pos)
@@ -201,7 +202,7 @@ function DistributorCard({ d, showTitle }: { d: DistributorDetail; showTitle: bo
       setIsEditing(false)
       return
     }
-    console.log('lat/lng form:', values.latitude, values.longitude, '| changes:', buildChanges(d, values))
+
     setSaving(true)
     try {
       await update.mutateAsync({ id: d.id, data: changes })
@@ -209,7 +210,6 @@ function DistributorCard({ d, showTitle }: { d: DistributorDetail; showTitle: bo
     } catch {
       // tetap di mode edit; pesan error ditampilkan oleh hook
     } finally {
-      console.log('lat/lng form:', values.latitude, values.longitude, '| changes:', buildChanges(d, values))
       setSaving(false)
     }
   }
@@ -278,7 +278,6 @@ function DistributorCard({ d, showTitle }: { d: DistributorDetail; showTitle: bo
           onChange={(e) => setField('alamat_lengkap', e.currentTarget.value)}
         />
 
-
         <WilayahPicker
           key={`${isEditing}-${wilayahSuggest?.key ?? 0}`}
           initial={wilayahSuggest?.initial ?? d.wilayah}
@@ -286,12 +285,14 @@ function DistributorCard({ d, showTitle }: { d: DistributorDetail; showTitle: bo
           readOnly={saving}
           error={errors.kelurahan_id}
           onChange={(id, kp) => {
+            if (!isEditing) return // wilayah tidak boleh berubah di luar mode edit
             cancelReverse()
             setCandidates([])
             setReverseState('idle')
             setField('kelurahan_id', id)
             setKodePos(kp ?? '')
-          }} />
+          }}
+        />
 
         {isEditing && (reverseState !== 'idle' || candidates.length > 0) && (
           <div style={FULL_WIDTH}>

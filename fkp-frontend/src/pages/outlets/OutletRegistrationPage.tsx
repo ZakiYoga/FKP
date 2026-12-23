@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Search, CheckCircle, XCircle, Clock, RefreshCw, Eye, Store } from 'lucide-react'
+import { Search, CheckCircle, XCircle, Clock, RefreshCw, Eye, Store, Database, ClipboardCheck } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -63,7 +63,7 @@ function ApproveModal({
           />
         </div>
         <div className="flex gap-3">
-          <button onClick={onClose} className="btn-secondary flex-1 btn-md" disabled={isPending}>
+          <button onClick={onClose} className="btn-outline flex-1 btn-md" disabled={isPending}>
             Batal
           </button>
           <button
@@ -119,7 +119,7 @@ function RejectModal({
             )}
           </div>
           <div className="flex gap-3">
-            <button type="button" onClick={onClose} className="btn-secondary flex-1 btn-md" disabled={isPending}>
+            <button type="button" onClick={onClose} className="btn-outline flex-1 btn-md" disabled={isPending}>
               Batal
             </button>
             <button type="submit" className="flex-1 btn-md bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium" disabled={isPending}>
@@ -163,7 +163,7 @@ function DetailModal({
             </div>
           ))}
         </div>
-        <button onClick={onClose} className="btn-secondary w-full btn-md mt-6">Tutup</button>
+        <button onClick={onClose} className="btn-outline w-full btn-md mt-6">Tutup</button>
       </div>
     </div>
   )
@@ -247,7 +247,7 @@ export function OutletRegistrationsPage() {
                   {data?.total} menunggu
                 </span>
               )}
-              <button onClick={() => refetch()} className="btn-secondary btn-md flex items-center gap-1.5">
+              <button onClick={() => refetch()} className="btn-outline btn-md flex items-center gap-1.5">
                 <RefreshCw className="w-3.5 h-3.5" />
                 Refresh
               </button>
@@ -278,7 +278,7 @@ export function OutletRegistrationsPage() {
             <div className="flex flex-col items-center justify-center py-16 gap-3 text-gray-400">
               <XCircle className="w-8 h-8 text-red-400" />
               <p className="text-sm">Gagal memuat data</p>
-              <button onClick={() => refetch()} className="btn-secondary btn-sm">Coba Lagi</button>
+              <button onClick={() => refetch()} className="btn-outline btn-sm">Coba Lagi</button>
             </div>
           ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3 text-gray-400">

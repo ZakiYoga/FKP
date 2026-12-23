@@ -12,6 +12,7 @@ import { isUuid, extractUuid, formatDate } from '@/lib/fkpUtils'
 import { CameraScanner } from '@/components/track/CamScanner'
 import { PhaseTimeline } from '@/components/track/Timeline'
 import type { TrackingData } from '@/types/trackFkp'
+import { Input } from '@mantine/core'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api'
 
@@ -82,7 +83,7 @@ export function FkpTrackPage() {
         navigate('/track', { replace: true })
     }
 
-    // ✅ Tidak ada lagi <header>, <footer>, dan wrapper background
+    //    Tidak ada lagi <header>, <footer>, dan wrapper background
     //    Semua sudah ditangani PublicLayout
     return (
         <>
@@ -107,7 +108,7 @@ export function FkpTrackPage() {
                 {!trackingData && (
                     <div className="w-full px-6 space-y-6">
                         <div className="text-center space-y-2 pt-4">
-                            <h1 className="text-2xl font-bold text-gray-900">
+                            <h1 className="text-2xl font-bold">
                                 Lacak Pengajuan Formulir Keluhan Pelanggan
                             </h1>
                             <p className="text-sm text-gray-500 max-w-sm mx-auto">
@@ -115,20 +116,20 @@ export function FkpTrackPage() {
                             </p>
                         </div>
 
-                        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+                        <div className="rounded-2xl border shadow-sm overflow-hidden">
                             <form onSubmit={handleSubmit} className="p-5 space-y-4">
                                 <div className="flex flex-col gap-3">
                                     <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
                                         Kode UUID FKP (bukan kode FKP)
                                     </label>
-                                    <input
+                                    <Input
                                         type="text"
                                         value={inputValue}
                                         onChange={(e) => setInputValue(e.target.value)}
                                         placeholder="xxxxxxxx-xxxx-4xxx-xxxx-xxxxxxxxxxxx"
                                         className="
-                                            flex-1 px-3.5 py-2.5 rounded-xl border border-gray-200
-                                            text-sm font-mono bg-gray-50 focus:bg-white
+                                            flex-1
+                                            text-sm font-mono
                                             focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent
                                             placeholder:text-gray-300 transition-all
                                         "
@@ -157,17 +158,17 @@ export function FkpTrackPage() {
                             </form>
 
                             <div className="flex items-center gap-3 px-5 pb-4">
-                                <div className="flex-1 h-px bg-gray-100" />
+                                <div className="flex-1 h-px bg-gray-100 dark:bg-gray-600" />
                                 <span className="text-xs text-gray-400">atau</span>
-                                <div className="flex-1 h-px bg-gray-100" />
+                                <div className="flex-1 h-px bg-gray-100 dark:bg-gray-600" />
                             </div>
 
                             <div className="px-5 pb-5">
                                 <button
                                     onClick={() => setShowCamera(true)}
                                     className="
-                                        w-full py-3 rounded-xl border-2 border-dashed border-gray-200
-                                        hover:border-brand-300 hover:bg-brand-50 transition-all
+                                        w-full py-3 rounded-xl border-2 border-dashed border-gray-200 dark:border-gray-700
+                                        hover:border-brand-300 hover:bg-brand-50 dark:hover:bg-brand-900/40 transition-all
                                         flex items-center justify-center gap-2.5
                                         text-sm text-gray-500 hover:text-brand-600
                                     "
@@ -236,61 +237,61 @@ export function FkpTrackPage() {
                             </div>
                         </div>
 
-                        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-                            <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
+                        <div className="rounded-2xl border shadow-sm p-5">
+                            <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-300 uppercase tracking-wide mb-3">
                                 Informasi Keluhan
                             </h3>
                             <dl className="space-y-2.5 text-sm">
                                 {trackingData.nama_outlet && (
                                     <div className="flex justify-between gap-4">
                                         <dt className="text-gray-500 shrink-0">Outlet</dt>
-                                        <dd className="text-gray-900 font-medium text-right">{trackingData.nama_outlet}</dd>
+                                        <dd className="text-gray-900 dark:text-gray-500 font-medium text-right">{trackingData.nama_outlet}</dd>
                                     </div>
                                 )}
                                 {trackingData.nama_distributor && (
                                     <div className="flex justify-between gap-4">
                                         <dt className="text-gray-500 shrink-0">Distributor</dt>
-                                        <dd className="text-gray-900 font-medium text-right">{trackingData.nama_distributor}</dd>
+                                        <dd className="text-gray-900 dark:text-gray-500 font-medium text-right">{trackingData.nama_distributor}</dd>
                                     </div>
                                 )}
                                 {trackingData.tanggal_pengajuan && (
                                     <div className="flex justify-between gap-4">
                                         <dt className="text-gray-500 shrink-0">Tgl. Pengajuan</dt>
-                                        <dd className="text-gray-900 text-right">{formatDate(trackingData.tanggal_pengajuan)}</dd>
+                                        <dd className="text-gray-900 dark:text-gray-500 text-right">{formatDate(trackingData.tanggal_pengajuan)}</dd>
                                     </div>
                                 )}
                                 {trackingData.tanggal_selesai && (
                                     <div className="flex justify-between gap-4">
                                         <dt className="text-gray-500 shrink-0">Tgl. Selesai</dt>
-                                        <dd className="text-gray-900 text-right">{formatDate(trackingData.tanggal_selesai)}</dd>
+                                        <dd className="text-gray-900 dark:text-gray-500 text-right">{formatDate(trackingData.tanggal_selesai)}</dd>
                                     </div>
                                 )}
                                 {trackingData.area && (
                                     <div className="flex justify-between gap-4">
                                         <dt className="text-gray-500 shrink-0">Area</dt>
-                                        <dd className="text-gray-900 font-medium text-right">{trackingData.area}</dd>
+                                        <dd className="text-gray-900 dark:text-gray-500 font-medium text-right">{trackingData.area}</dd>
                                     </div>
                                 )}
                             </dl>
                         </div>
 
-                        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-                            <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-5">
+                        <div className="rounded-2xl border shadow-sm p-5">
+                            <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-300 uppercase tracking-wide mb-5">
                                 Riwayat Proses
                             </h3>
                             <PhaseTimeline phases={trackingData.phases} />
                         </div>
 
                         {trackingData.items.length > 0 && (
-                            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-                                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
+                            <div className="rounded-2xl border shadow-sm p-5">
+                                <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-300 uppercase tracking-wide mb-3">
                                     Produk yang Diajukan
                                 </h3>
-                                <ul className="divide-y divide-gray-100">
+                                <ul className="divide-y">
                                     {trackingData.items.map((item, idx) => (
                                         <li key={idx} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
                                             <div className="flex items-start justify-between gap-3">
-                                                <p className="text-sm font-medium text-gray-900">{item.nama_produk}</p>
+                                                <p className="text-sm font-medium">{item.nama_produk}</p>
                                                 <span className="text-xs text-gray-500 shrink-0">
                                                     {item.qty}{item.jenis_kemasan ? ` ${item.jenis_kemasan}` : ''}
                                                 </span>
@@ -310,7 +311,7 @@ export function FkpTrackPage() {
                         )}
 
                         {trackingData.catatan_pembuat && (
-                            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
+                            <div className="rounded-2xl border shadow-sm p-5">
                                 <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
                                     Catatan Pengaju
                                 </h3>
@@ -323,7 +324,7 @@ export function FkpTrackPage() {
                         <div className="flex gap-3">
                             <button
                                 onClick={() => fetchTracking(trackingData.fkp_id)}
-                                className="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
+                                className="flex-1 py-2.5 rounded-xl border text-sm text-gray-600 hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
                             >
                                 <RefreshCw className="w-3.5 h-3.5" />
                                 Refresh Status

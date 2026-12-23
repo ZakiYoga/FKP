@@ -24,15 +24,15 @@ export function TestimoniReadOnly({
   isDeleting,
 }: Props) {
   const cfgKeseluruhan = getConfig(existing.rating_keseluruhan)
-  const cfgKecepatan   = getConfig(existing.rating_kecepatan)
-  const cfgKomunikasi  = getConfig(existing.rating_komunikasi)
-  const cfgSolusi      = getConfig(existing.rating_solusi)
-  const cfgAplikasi    = getConfig(existing.rating_aplikasi)
+  const cfgKecepatan = getConfig(existing.rating_kecepatan)
+  const cfgKomunikasi = getConfig(existing.rating_komunikasi)
+  const cfgSolusi = getConfig(existing.rating_solusi)
+  const cfgAplikasi = getConfig(existing.rating_aplikasi)
 
   return (
     <div className="card">
       {/* Header */}
-      <div className="card-header flex items-center justify-between">
+      <div className="card-header flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-2">
           <CheckCircle2 className="w-5 h-5 text-green-500" />
           <h3 className="font-semibold text-gray-900">Testimoni Anda</h3>
@@ -40,34 +40,34 @@ export function TestimoniReadOnly({
         <div className="flex items-center gap-2">
           <button
             onClick={onEdit}
-            className="btn-ghost btn-sm flex items-center gap-1.5 text-xs"
+            className="btn-ghost btn-sm w-full md:w-fit flex items-center gap-1.5 text-xs"
           >
             <Pencil className="w-3.5 h-3.5" /> Edit
           </button>
           <button
             onClick={onDelete}
-            className="btn-ghost btn-sm flex items-center gap-1.5 text-xs text-red-500 hover:bg-red-50"
+            className="btn-ghost btn-sm w-full md:w-fit flex items-center gap-1.5 text-xs text-red-500 hover:bg-red-50"
           >
             <Trash2 className="w-3.5 h-3.5" /> Hapus
           </button>
         </div>
       </div>
 
-      <div className="card-body space-y-5">
+      <div className="card-body px-2 md:px-4 space-y-5">
         {/* Penanganan Keluhan */}
         <div>
           <div className="space-y-3">
-            <RatingCard label="Rating Keseluruhan" cfg={cfgKeseluruhan}>
-              <RatingSlider label="" question="" defaultValue={existing.rating_keseluruhan} readonly />
+            <RatingCard cfg={cfgKeseluruhan}>
+              <RatingSlider label="Rating Keseluruhan" question="" defaultValue={existing.rating_keseluruhan} readonly />
             </RatingCard>
-            <RatingCard label="Kecepatan Penanganan" cfg={cfgKecepatan}>
-              <RatingSlider label="" question="" defaultValue={existing.rating_kecepatan} readonly />
+            <RatingCard cfg={cfgKecepatan}>
+              <RatingSlider label="Kecepatan Penanganan" question="" defaultValue={existing.rating_kecepatan} readonly />
             </RatingCard>
-            <RatingCard label="Kualitas Komunikasi" cfg={cfgKomunikasi}>
-              <RatingSlider label="" question="" defaultValue={existing.rating_komunikasi} readonly />
+            <RatingCard cfg={cfgKomunikasi}>
+              <RatingSlider label="Kualitas Komunikasi" question="" defaultValue={existing.rating_komunikasi} readonly />
             </RatingCard>
-            <RatingCard label="Kepuasan Solusi" cfg={cfgSolusi}>
-              <RatingSlider label="" question="" defaultValue={existing.rating_solusi} readonly />
+            <RatingCard cfg={cfgSolusi}>
+              <RatingSlider label="Kepuasan Solusi" question="" defaultValue={existing.rating_solusi} readonly />
             </RatingCard>
           </div>
         </div>
@@ -96,8 +96,8 @@ export function TestimoniReadOnly({
 
         {/* Aplikasi */}
         <div className="pt-3 border-t border-gray-100 space-y-3">
-          <RatingCard label="Rating Aplikasi" cfg={cfgAplikasi}>
-            <RatingSlider label="" question="" defaultValue={existing.rating_aplikasi} readonly />
+          <RatingCard cfg={cfgAplikasi}>
+            <RatingSlider label="Rating Aplikasi" question="" defaultValue={existing.rating_aplikasi} readonly />
           </RatingCard>
           {existing.kritik_saran_app && (
             <div>
@@ -119,7 +119,7 @@ export function TestimoniReadOnly({
           <div className="flex gap-2">
             <button
               onClick={onCancelDelete}
-              className="btn-secondary btn-sm text-xs"
+              className="btn-outline btn-sm text-xs"
               disabled={isDeleting}
             >
               Batal
@@ -144,23 +144,20 @@ export function TestimoniReadOnly({
 
 // ── Helper internal ────────────────────────────────────────────────────────────
 function RatingCard({
-  label,
   cfg,
   children,
 }: {
-  label: string
   cfg: ReturnType<typeof getConfig>
   children: React.ReactNode
 }) {
   return (
     <div
-      className="p-4 rounded-xl border"
+      className="p-2 md:p-4 rounded-xl border"
       style={{
-        background:  cfg ? `${cfg.color}12` : '#fafaf8',
+        background: cfg ? `${cfg.color}12` : '#fafaf8',
         borderColor: cfg ? `${cfg.color}33` : '#e5e5e0',
       }}
     >
-      <p className="text-xs font-medium text-gray-500 mb-3">{label}</p>
       {children}
     </div>
   )
