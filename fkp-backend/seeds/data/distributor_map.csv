@@ -1,0 +1,60 @@
+﻿nama_csv,jumlah_baris,kode_distributor,nama_distributor_db,kode_area,kode_lama,status,keterangan
+CV ANUGERAH JAYA TJEMERLANG (AJT),760,DIST-A04003,CV Anugerah Jaya Tjemerlang,AREA-04,DIST-A4-003,exact_unik,otomatis: nama cocok dengan 'CV Anugerah Jaya Tjemerlang' (AREA-04)
+CV BERKAH LANCAR JAYA ABADI,454,DIST-A02020,CV Berkah Lancar Jaya Abadi,AREA-02,DIST-A2-020,exact_unik,otomatis: nama cocok dengan 'CV Berkah Lancar Jaya Abadi' (AREA-02)
+CV BERKAH MANIS SEJAHTERA,302,DIST-A01003,CV Berkah Manis Sejahtera,AREA-01,DIST-A1-003,exact_unik,otomatis: nama cocok dengan 'CV Berkah Manis Sejahtera' (AREA-01)
+CV BINTANG MAJU,732,DIST-A01001,CV Bintang Maju,AREA-01,DIST-A1-001,exact_unik,otomatis: nama cocok dengan 'CV Bintang Maju' (AREA-01)
+CV CIPTA SARI MULIA,92,DIST-A01005,CV Cipta Sari Mulia,AREA-01,DIST-A1-005,exact_unik,otomatis: nama cocok dengan 'CV Cipta Sari Mulia' (AREA-01)
+CV GEMILANG SUKSES SEJATI,112,DIST-A01004,CV Gemilang Sukses Sejati,AREA-01,DIST-A1-004,exact_unik,otomatis: nama cocok dengan 'CV Gemilang Sukses Sejati' (AREA-01)
+CV JAYA DISTRIBUSINDO ABADI,276,DIST-A02004,CV Jaya Distribusindo Abadi,AREA-02,DIST-A2-004,exact_unik,otomatis: nama cocok dengan 'CV Jaya Distribusindo Abadi' (AREA-02)
+CV PUTRA SINAR TERANG,223,DIST-A02005,CV Putra Sinar Terang,AREA-02,DIST-A2-005,exact_unik,otomatis: nama cocok dengan 'CV Putra Sinar Terang' (AREA-02)
+CV RESVILA,859,DIST-A07004,CV Resvila,AREA-07,DIST-A7-004,exact_unik,otomatis: nama cocok dengan 'CV Resvila' (AREA-07)
+CV SALIM JAYA MAKMUR,567,DIST-A01002,CV Salim Jaya Makmur,AREA-01,DIST-A1-002,exact_unik,otomatis: nama cocok dengan 'CV Salim Jaya Makmur' (AREA-01)
+CV SEJATI,532,DIST-A01006,CV Sejati,AREA-01,DIST-A1-006,exact_unik,otomatis: nama cocok dengan 'CV Sejati' (AREA-01)
+CV SURYA KARYA PANGAN,165,DIST-A03021,CV Surya Karya Pangan,AREA-03,DIST-A3-021,exact_unik,otomatis: nama cocok dengan 'CV Surya Karya Pangan' (AREA-03)
+CV SURYA PUTRA,786,DIST-A06001,CV Surya Putra,AREA-06,DIST-A6-001,exact_unik,otomatis: nama cocok dengan 'CV Surya Putra' (AREA-06)
+CV. KAWAN BARU,283,DIST-A07005,CV Kawan baru,AREA-07,DIST-A7-005,exact_unik,otomatis: nama cocok dengan 'CV Kawan baru' (AREA-07)
+CV. SUKSES MANDIRI,657,DIST-A04002,CV Sukses Mandiri,AREA-04,DIST-A4-002,exact_unik,otomatis: nama cocok dengan 'CV Sukses Mandiri' (AREA-04)
+MUTIARA INDAH,536,DIST-A07006,PT Mutiara Indah,AREA-07,DIST-A7-006,exact_unik,otomatis: nama cocok dengan 'PT Mutiara Indah' (AREA-07)
+PT ARKANANTA KARYA SEJAHTERA,205,DIST-A01007,PT Arkananta Karya Sejahtera,AREA-01,DIST-A1-007,exact_unik,otomatis: nama cocok dengan 'PT Arkananta Karya Sejahtera' (AREA-01)
+PT AYU SUKSES MAKMUR,50,DIST-A07003,PT Ayu Sukses Makmur,AREA-07,DIST-A7-003,exact_unik,otomatis: nama cocok dengan 'PT Ayu Sukses Makmur' (AREA-07)
+PT BERDIKARI PUTRA JAYA SEJAHTERA,967,DIST-A02010,PT Berdikari Putra Jaya Sejahtera,AREA-02,DIST-A2-010,exact_unik,otomatis: nama cocok dengan 'PT Berdikari Putra Jaya Sejahtera' (AREA-02)
+PT BERKAT DUA GEMILANG,161,DIST-A03020,PT Berkat Dua Gemilang,AREA-03,DIST-A3-020,exact_unik,otomatis: nama cocok dengan 'PT Berkat Dua Gemilang' (AREA-03)
+PT KURNIA MAJU PERKASA,60,DIST-A04006,PT Kurnia Maju Perkasa,AREA-04,DIST-A4-006,exact_unik,otomatis: nama cocok dengan 'PT Kurnia Maju Perkasa' (AREA-04)
+PT MEGAH MITRA ABADI,487,DIST-A05001,CV Megah Mitra Abadi,AREA-05,DIST-A5-001,exact_unik,otomatis: nama cocok dengan 'CV Megah Mitra Abadi' (AREA-05)
+PT MILLENIUM CAKRA ABADI,337,DIST-A04004,PT Millenium Cakra Abadi,AREA-04,DIST-A4-004,exact_unik,otomatis: nama cocok dengan 'PT Millenium Cakra Abadi' (AREA-04)
+PT OPTIMA PRIMA METAL SINERGI TBK,169,DIST-A02007,PT Optima Prima Metal Sinergi,AREA-02,DIST-A2-007,exact_unik,otomatis: nama cocok dengan 'PT Optima Prima Metal Sinergi' (AREA-02)
+PT SIP ARTHA BALI,61,DIST-A07002,PT Sip Artha Bali,AREA-07,DIST-A7-002,exact_unik,otomatis: nama cocok dengan 'PT Sip Artha Bali' (AREA-07)
+PT TAMARIN JAYA,764,DIST-A07007,PT Tamarin Jaya,AREA-07,DIST-A7-007,exact_unik,otomatis: nama cocok dengan 'PT Tamarin Jaya' (AREA-07)
+PT. CATURAGA JAYA PERKASA,358,DIST-A03029,PT Caturaga Jaya Perkasa,AREA-03,DIST-A3-029,exact_unik,otomatis: nama cocok dengan 'PT Caturaga Jaya Perkasa' (AREA-03)
+CV. LAJU JAYA CEMERLANG,556,DIST-A02021,CV Laju Jaya Cemerlang,AREA-02,DIST-A2-021,diputuskan_merge,"dipilih yang terakhir dibuat dari 2 kandidat: DIST-A02006, DIST-A02021"
+PT RUMAH PAPA SUPPLINDO,646,DIST-A02019,PT Rumah Papa Supplindo,AREA-02,DIST-A2-019,diputuskan_merge,"dipilih yang terakhir dibuat dari 2 kandidat: DIST-A02018, DIST-A02019"
+PT. HARSINDO MITRA PERKASA,472,DIST-A04010,PT Harsindo Mitra Perkasa,AREA-04,DIST-A4-010,diputuskan_merge,"dipilih yang terakhir dibuat dari 5 kandidat: DIST-A01009, DIST-A02013, DIST-A03015, DIST-A03016, DIST-A04010"
+HARSINDO MITRA PERKASA BANDUNG,586,DIST-A03044,PT Harsindo Mitra Perkasa Bandung,AREA-03,DIST-A3-044,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-044 'PT Harsindo Mitra Perkasa Bandung' di AREA-03
+HARSINDO MITRA PERKASA CIREBON,144,DIST-A03045,PT Harsindo Mitra Perkasa Cirebon,AREA-03,DIST-A3-045,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-045 'PT Harsindo Mitra Perkasa Cirebon' di AREA-03
+PT JENINDO PRAKARSA PURWAKARTA,494,DIST-A03032,PT Jenindo Prakarsa Purwakarta,AREA-03,DIST-A3-032,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-032 'PT Jenindo Prakarsa Purwakarta' di AREA-03
+PT JENINDO PRAKARSA SERANG,629,DIST-A03033,PT Jenindo Prakarsa Serang,AREA-03,DIST-A3-033,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-033 'PT Jenindo Prakarsa Serang' di AREA-03
+PT JENINDO PRAKARSA TANGERANG,1340,DIST-A03034,PT Jenindo Prakarsa Tangerang,AREA-03,DIST-A3-034,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-034 'PT Jenindo Prakarsa Tangerang' di AREA-03
+PT JENINDO PRAKARSA TIGARAKSA,534,DIST-A03035,PT Jenindo Prakarsa Tigaraksa,AREA-03,DIST-A3-035,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-035 'PT Jenindo Prakarsa Tigaraksa' di AREA-03
+PT JESSINDO PRAKARSA BOGOR,778,DIST-A03036,PT Jessindo Prakarsa Bogor,AREA-03,DIST-A3-036,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-036 'PT Jessindo Prakarsa Bogor' di AREA-03
+PT JESSINDO PRAKARSA CIANJUR,22,DIST-A03037,PT Jessindo Prakarsa Cianjur,AREA-03,DIST-A3-037,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-037 'PT Jessindo Prakarsa Cianjur' di AREA-03
+PT JESSINDO PRAKARSA CIREBON,358,DIST-A03038,PT Jessindo Prakarsa Cirebon,AREA-03,DIST-A3-038,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-038 'PT Jessindo Prakarsa Cirebon' di AREA-03
+PT JESSINDO PRAKARSA SUKABUMI,567,DIST-A03039,PT Jessindo Prakarsa Sukabumi,AREA-03,DIST-A3-039,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-039 'PT Jessindo Prakarsa Sukabumi' di AREA-03
+PT TUJUH BERLIAN SAKTI BLITAR,103,DIST-A02025,PT Tujuh Berlian Sakti Blitar,AREA-02,DIST-A2-025,distributor_baru,keputusan: cabang -> distributor baru DIST-A2-025 'PT Tujuh Berlian Sakti Blitar' di AREA-02
+PT TUJUH BERLIAN SAKTI BOJONEGORO,251,DIST-A02026,PT Tujuh Berlian Sakti Bojonegoro,AREA-02,DIST-A2-026,distributor_baru,keputusan: cabang -> distributor baru DIST-A2-026 'PT Tujuh Berlian Sakti Bojonegoro' di AREA-02
+PT TUJUH BERLIAN SAKTI JOMBANG,354,DIST-A02027,PT Tujuh Berlian Sakti Jombang,AREA-02,DIST-A2-027,distributor_baru,keputusan: cabang -> distributor baru DIST-A2-027 'PT Tujuh Berlian Sakti Jombang' di AREA-02
+PT TUJUH BERLIAN SAKTI KEDIRI,318,DIST-A02028,PT Tujuh Berlian Sakti Kediri,AREA-02,DIST-A2-028,distributor_baru,keputusan: cabang -> distributor baru DIST-A2-028 'PT Tujuh Berlian Sakti Kediri' di AREA-02
+PT TUJUH BERLIAN SAKTI MADIUN,299,DIST-A02029,PT Tujuh Berlian Sakti Madiun,AREA-02,DIST-A2-029,distributor_baru,keputusan: cabang -> distributor baru DIST-A2-029 'PT Tujuh Berlian Sakti Madiun' di AREA-02
+PT TUJUH BERLIAN SAKTI MALANG,635,DIST-A02030,PT Tujuh Berlian Sakti Malang,AREA-02,DIST-A2-030,distributor_baru,keputusan: cabang -> distributor baru DIST-A2-030 'PT Tujuh Berlian Sakti Malang' di AREA-02
+PT. HARSINDO MITRA PERKASA KEDIRI,130,DIST-A02031,PT Harsindo Mitra Perkasa Kediri,AREA-02,DIST-A2-031,distributor_baru,keputusan: cabang -> distributor baru DIST-A2-031 'PT Harsindo Mitra Perkasa Kediri' di AREA-02
+PT. SUKSES FUJI ARTHA BANDUNG,276,DIST-A03040,PT Sukses Fuji Artha Bandung,AREA-03,DIST-A3-040,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-040 'PT Sukses Fuji Artha Bandung' di AREA-03
+PT. SUKSES FUJI ARTHA BOGOR,234,DIST-A03041,PT Sukses Fuji Artha Bogor,AREA-03,DIST-A3-041,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-041 'PT Sukses Fuji Artha Bogor' di AREA-03
+PT. SUKSES FUJI ARTHA KARAWANG,215,DIST-A03042,PT Sukses Fuji Artha Karawang,AREA-03,DIST-A3-042,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-042 'PT Sukses Fuji Artha Karawang' di AREA-03
+PT. SUKSES FUJI ARTHA TANGERANG,360,DIST-A03043,PT Sukses Fuji Artha Tangerang,AREA-03,DIST-A3-043,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-043 'PT Sukses Fuji Artha Tangerang' di AREA-03
+CV KAWANS SUKSES MANDIRI,264,DIST-A03046,CV Kawans Sukses Mandiri,AREA-03,DIST-A3-046,distributor_baru,keputusan: distributor baru di Area 3 (kode diasumsikan dari urutan terakhir di Area 3: periksa di database)
+CV. LANDAHUR BOJONEGORO,521,DIST-A02022,CV Landahur Bojonegoro,AREA-02,DIST-A2-022,distributor_baru,keputusan: cabang -> distributor baru DIST-A2-022 'CV Landahur Bojonegoro' di AREA-02
+CV. LANDAHUR LAMONGAN,429,DIST-A02023,CV Landahur Lamongan,AREA-02,DIST-A2-023,distributor_baru,keputusan: cabang -> distributor baru DIST-A2-023 'CV Landahur Lamongan' di AREA-02
+CV. LANDAHUR TUBAN,300,DIST-A02024,CV Landahur Tuban,AREA-02,DIST-A2-024,distributor_baru,keputusan: cabang -> distributor baru DIST-A2-024 'CV Landahur Tuban' di AREA-02
+PT DWITUNGGAL GLOBAL PERKASA BEKASI,655,DIST-A03030,PT Dwitunggal Global Perkasa Bekasi,AREA-03,DIST-A3-030,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-030 'PT Dwitunggal Global Perkasa Bekasi' di AREA-03
+PT DWITUNGGAL GLOBAL PERKASA BOGOR,337,DIST-A03031,PT Dwitunggal Global Perkasa Bogor,AREA-03,DIST-A3-031,distributor_baru,keputusan: cabang -> distributor baru DIST-A3-031 'PT Dwitunggal Global Perkasa Bogor' di AREA-03
+YULIAN RAIS / CV. RADJA MAKMUR,225,DIST-A04001,CV Radja Makmur,AREA-04,DIST-A4-001,diputuskan_exact,"keputusan: bukan cabang, dipetakan ke DIST-A4-001 'CV Radja Makmur' (dipetakan oleh nama yang memuat)"
+CV AMANAH DISTRIBUSI,77,DIST-A02032,CV Amanah Distribusi,AREA-02,DIST-A2-032,distributor_baru,keputusan: distributor baru di Area 2 (kode diasumsikan dari urutan terakhir di Area 2: periksa di database)
