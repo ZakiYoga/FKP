@@ -1,35 +1,36 @@
 """
 Seeder Outlet STT — FKP SaktiFood.
 
-Memasukkan outlet dari CSV distributor (STT Jan-Okt 2026) ke tabel outlets.
-Hanya data minimal: distributor, nama outlet, dan kode outlet dari distributor.
+Memasukkan outlet dari CSV distributor (STT) ke tabel outlets.
+Data minimal: distributor, nama outlet, dan kode outlet dari distributor.
 
-PENTING — urutan jalan:
+Urutan jalan:
     1. python -m seeds.seeder                    (role)
     2. python -m seeds.distributor_area_seeder   (area + distributor)
-    3. migrasi Alembic: kolom outlets.kode_outlet_distributor (lihat migration_add_kode_outlet_distributor.py)
+    3. migrasi Alembic: kolom outlets.kode_outlet_distributor
     4. python -m seeds.outlet_stt_seeder --csv ... --dist-map ... --dry-run
     5. python -m seeds.outlet_stt_seeder --csv ... --dist-map ... --by <username>
 
-Pemetaan distributor memakai FILE (distributor_map.csv: nama_csv -> kode_distributor),
-bukan pencocokan nama, karena nama distributor di database tidak memuat nama cabang
-seperti di CSV STT.
+Pemetaan distributor memakai FILE (distributor_map.csv: nama_csv -> kode_distributor).
 
 Aturan pencocokan (per distributor):
-  1. Baris berkode   -> kunci (distributor, kode outlet distributor ternormalisasi).
+  1. Baris berkode    -> kunci (distributor, kode outlet distributor ternormalisasi).
   2. Baris tanpa kode -> kunci (distributor, nama ternormalisasi).
-Nama TIDAK dipakai sebagai kunci untuk baris berkode.
 
 Keputusan:
-  - distributor tidak terpetakan / tidak ada di DB -> baris dilewati + dilaporkan
+  - distributor tidak terpetakan / tidak ada di DB -> dilewati + dilaporkan
   - pemilik_toko = nama outlet, tipe_toko = "lainnya", status = "aktif"
-  - prefix [K1.0] dst. dihapus dari nama, daftarnya ada di laporan
-  - kode sama + nama beda dalam satu distributor -> tidak dimasukkan, dilaporkan
+  - prefix [K1.0] dst. dihapus dari nama
+  - label (BLACKLIST)/(BACKLIST) dihapus dari nama, outlet dibuat "nonaktif"
+  - kode generik (KODE_GENERIK) diperlakukan sebagai tanpa kode
+  - kode di akhir nama (DIST_SUFFIX_KODE) dihapus
+  - kode sama + nama beda -> tidak dimasukkan, dilaporkan
   - baris tanpa kode yang namanya sudah ada berkode -> dilewati, dilaporkan
-  - laporan di terminal dan CSV; run nyata juga menulis manifest JSON
-    (dipakai nanti untuk mencatat batch import saat migrasi tracking)
+  - baris berkode yang namanya sudah ada di DB tanpa kode -> dilewati, dilaporkan
+  - laporan CSV berisi yang dilewati DAN yang akan dimasukkan; run nyata juga menulis manifest JSON
 
-Idempotent: aman dijalankan berulang, yang sudah ada dilewati ("data sudah ada").
+Aman dijalankan berulang untuk data yang sama. Perubahan KODE (atau nama pada outlet
+tanpa kode) tidak bisa dikenali dan akan menjadi outlet baru: selalu dry-run dulu.
 """
 from __future__ import annotations
 
@@ -60,23 +61,26 @@ from app.models.distributor import Distributor
 from app.services.kode_generator import OUTLET_SEQ_WIDTH, generate_kode_outlet
 
 # ============================ KONFIGURASI ============================
-# Kolom baru di outlets untuk kode outlet dari distributor (nilai disimpan TERNORMALISASI:
-# huruf besar, tanpa spasi).
-KODE_DIST_ATTR = "kode_outlet_distributor"
-
-# Kode sistem (Outlet.kode_outlet) mengikuti app/services/kode_generator.py:
-# OTL-A02129-0001, nomor urut per distributor. Kode lama OUT-... tidak diubah.
+KODE_DIST_ATTR = "kode_outlet_distributor"  # disimpan huruf besar, tanpa spasi
 
 DEFAULT_TIPE_TOKO = "lainnya"
 DEFAULT_STATUS = "aktif"
+STATUS_BLACKLIST = "nonaktif"  # sesuaikan dengan nilai status di model Outlet
 BATCH_SIZE = 1000
 MAX_NAMA_TOKO = 200
 MAX_PEMILIK = 150
 EXPECTED_HEADER = ["NAMA OUTLET", "KODE OUTLET", "DISTRIBUTOR"]
+
+# kode yang bukan kode outlet (dipakai banyak toko) -> diperlakukan sebagai tanpa kode
+KODE_GENERIK = {("TUJUH BERLIAN SAKTI JOMBANG", k) for k in ("SA000116", "SA000127", "SA000148")}
+# distributor yang menempelkan kode di akhir nama outlet
+DIST_SUFFIX_KODE = {"BINTANG MAJU"}
 # =====================================================================
 
 _WS = re.compile(r"\s+")
 _TAG_RE = re.compile(r"^\s*(\[[^\]]*\])\s*")
+_SUFFIX_KODE = re.compile(r"\s+[A-Z]{3}\d{3}$")
+_BLACKLIST = re.compile(r"\(\s*(?:black|back)list\s*\)", re.IGNORECASE)
 
 
 # ----------------------------- normalisasi -----------------------------
@@ -89,14 +93,23 @@ def prefix_tag(raw: str) -> str:
     return m.group(1) if m else ""
 
 
+def is_blacklist(raw: str) -> bool:
+    return bool(_BLACKLIST.search(_nfkc(raw)))
+
+
 def clean_name(raw: str) -> str:
-    """Hapus prefix [..], rapikan spasi. Huruf besar/kecil asli dipertahankan."""
-    s = _TAG_RE.sub("", _nfkc(raw))
+    """Hapus prefix [..] dan label blacklist, rapikan spasi."""
+    s = _BLACKLIST.sub(" ", _TAG_RE.sub("", _nfkc(raw)))
     return _WS.sub(" ", s).strip()
 
 
 def key_name(raw: str) -> str:
     return clean_name(raw).casefold()
+
+
+def banding(nama: str) -> str:
+    """Pembanding nama dalam satu kode: abaikan label, spasi, dan tanda baca."""
+    return re.sub(r"[\W_]+", "", key_name(nama))
 
 
 def norm_kode(raw: str) -> str | None:
@@ -105,9 +118,8 @@ def norm_kode(raw: str) -> str | None:
 
 
 def norm_dist(raw: str) -> str:
-    """Kunci nama distributor CSV: 'PT.' / 'PT' / 'CV.' / 'CV' / tanpa awalan dianggap sama."""
-    s = _nfkc(raw).upper()
-    s = re.sub(r"[.,]", " ", s)
+    """'PT.' / 'PT' / 'CV.' / 'CV' / tanpa awalan dianggap sama."""
+    s = re.sub(r"[.,]", " ", _nfkc(raw).upper())
     s = _WS.sub(" ", s).strip()
     return re.sub(r"^(PT|CV)\s+", "", s)
 
@@ -124,13 +136,14 @@ class Row:
     nama_key: str
     kode: str | None
     tag: str
+    blacklist: bool
 
 
 @dataclass
 class ExistingDist:
     kode: set = field(default_factory=set)          # kode distributor yang sudah ada di DB
-    name_coded: set = field(default_factory=set)    # nama (key) outlet berkode di DB
-    name_uncoded: set = field(default_factory=set)  # nama (key) outlet tanpa kode di DB
+    name_coded: set = field(default_factory=set)    # nama outlet berkode di DB
+    name_uncoded: set = field(default_factory=set)  # nama outlet tanpa kode di DB
 
 
 @dataclass
@@ -146,16 +159,20 @@ class Plan:
 
     def skip(self, r: Row, jenis: str, ket: str):
         self.outcome[r.line] = jenis
-        self.report.append({
-            "jenis": jenis,
-            "keterangan": ket,
-            "baris_csv": r.line,
-            "distributor": r.dist_raw.strip(),
-            "nama_asli": r.nama_raw.strip(),
-            "nama_bersih": r.nama,
-            "kode": r.kode_raw.strip(),
-            "prefix_dihapus": r.tag,
-        })
+        self.report.append(report_row(r, jenis, ket))
+
+
+def report_row(r: Row, jenis: str, ket: str) -> dict:
+    return {
+        "jenis": jenis,
+        "keterangan": ket,
+        "baris_csv": r.line,
+        "distributor": r.dist_raw.strip(),
+        "nama_asli": r.nama_raw.strip(),
+        "nama_bersih": r.nama,
+        "kode": r.kode_raw.strip(),
+        "prefix_dihapus": r.tag,
+    }
 
 
 # ------------------------------ baca file ------------------------------
@@ -171,21 +188,27 @@ def read_rows(path: Path) -> list[Row]:
             nama_raw, kode_raw, dist_raw = r[0], r[1], r[2]
             if not (nama_raw.strip() or kode_raw.strip() or dist_raw.strip()):
                 continue
+
+            dist_key = norm_dist(dist_raw)
+            kode = norm_kode(kode_raw)
+            if (dist_key, kode) in KODE_GENERIK:
+                kode = None
+            nama = clean_name(nama_raw)
+            if dist_key in DIST_SUFFIX_KODE:
+                nama = _SUFFIX_KODE.sub("", nama)
+
             rows.append(Row(
                 line=i, dist_raw=dist_raw, nama_raw=nama_raw, kode_raw=kode_raw,
-                dist_key=norm_dist(dist_raw), nama=clean_name(nama_raw),
-                nama_key=key_name(nama_raw), kode=norm_kode(kode_raw), tag=prefix_tag(nama_raw),
+                dist_key=dist_key, nama=nama, nama_key=nama.casefold(), kode=kode,
+                tag=prefix_tag(nama_raw), blacklist=is_blacklist(nama_raw),
             ))
     return rows
 
 
 def read_dist_map(path: Path) -> tuple[dict[str, str], dict[str, str]]:
     """
-    File pemetaan: kolom nama_csv dan kode_distributor (wajib), nama_distributor_db (opsional).
-    Baris dengan kode kosong diabaikan.
-    Mengembalikan (mapping {kunci nama csv: kode}, expected {kode: nama distributor di DB}).
-    Kolom nama_distributor_db dipakai sebagai pengaman: kalau nama di database untuk kode itu
-    berbeda, seeder berhenti (mencegah outlet masuk ke distributor yang salah).
+    Kolom nama_csv dan kode_distributor wajib, nama_distributor_db opsional (pengaman).
+    Mengembalikan ({kunci nama csv: kode}, {kode: nama distributor di DB}).
     """
     mapping: dict[str, str] = {}
     expected: dict[str, str] = {}
@@ -212,21 +235,20 @@ def read_dist_map(path: Path) -> tuple[dict[str, str], dict[str, str]]:
 
 
 def check_names(expected: dict[str, str], kode_to_nama: dict[str, str]) -> list[tuple[str, str, str]]:
-    """Daftar (kode, nama diharapkan, nama di DB) yang tidak cocok. Kode yang tidak ada di DB tidak dihitung di sini."""
-    bad = []
-    for kode, exp in expected.items():
-        if kode in kode_to_nama and norm_dist(kode_to_nama[kode]) != norm_dist(exp):
-            bad.append((kode, exp, kode_to_nama[kode]))
-    return sorted(bad)
+    return sorted(
+        (kode, exp, kode_to_nama[kode])
+        for kode, exp in expected.items()
+        if kode in kode_to_nama and norm_dist(kode_to_nama[kode]) != norm_dist(exp)
+    )
 
 
 # ------------------------------ perencanaan (murni, tanpa DB) ------------------------------
+def pick(grp: list[Row]) -> Row:
+    """Utamakan baris berlabel blacklist supaya status nonaktif tidak hilang."""
+    return next((r for r in grp if r.blacklist), grp[0])
+
+
 def build_plan(rows: list[Row], dist_index: dict, existing: dict, dist_reason: dict | None = None) -> Plan:
-    """
-    dist_index:  {dist_key: distributor_id | None}
-    existing:    {distributor_id: ExistingDist}
-    dist_reason: {dist_key: alasan} untuk distributor yang terpetakan tapi tidak ada di DB
-    """
     dist_reason = dist_reason or {}
     plan = Plan()
     by_dist: dict = defaultdict(list)
@@ -240,7 +262,7 @@ def build_plan(rows: list[Row], dist_index: dict, existing: dict, dist_reason: d
             plan.skip(r, "distributor_tidak_ditemukan", ket)
             continue
         if not r.nama:
-            plan.skip(r, "nama_kosong", "nama outlet kosong setelah prefix dihapus")
+            plan.skip(r, "nama_kosong", "nama outlet kosong setelah prefix/label dihapus")
             continue
         by_dist[did].append(r)
 
@@ -251,7 +273,6 @@ def build_plan(rows: list[Row], dist_index: dict, existing: dict, dist_reason: d
         for r in drows:
             (coded_groups[r.kode] if r.kode else uncoded).append(r)
 
-        # nama yang dianggap "sudah berkode": di DB dan di CSV (termasuk grup konflik)
         coded_names = set(ex.name_coded)
         for g in coded_groups.values():
             coded_names.update(r.nama_key for r in g)
@@ -262,18 +283,23 @@ def build_plan(rows: list[Row], dist_index: dict, existing: dict, dist_reason: d
                 for r in grp:
                     plan.skip(r, "sudah_ada", "data sudah ada (distributor + kode cocok)")
                 continue
-            names = {r.nama_key for r in grp}
-            if len(names) > 1:
+            if len({banding(r.nama) for r in grp}) > 1:
                 daftar = " | ".join(dict.fromkeys(r.nama for r in grp))
                 baris = ", ".join(str(r.line) for r in grp)
                 for r in grp:
                     plan.skip(r, "konflik_kode_nama_beda",
-                              f"kode sama, nama berbeda; tidak dimasukkan, cek manual. Nama: {daftar} (baris {baris})")
+                              f"kode sama, nama berbeda; cek manual. Nama: {daftar} (baris {baris})")
                 continue
-            first = grp[0]
+            if any(r.nama_key in ex.name_uncoded for r in grp):
+                for r in grp:
+                    plan.skip(r, "nama_sama_tanpa_kode",
+                              "nama sudah ada di database tanpa kode; cek manual, isi kodenya di outlet lama")
+                continue
+            first = pick(grp)
             plan.insert(did, first)
-            for r in grp[1:]:
-                plan.skip(r, "duplikat_di_csv", f"duplikat dari baris {first.line} (kode dan nama sama)")
+            for r in grp:
+                if r is not first:
+                    plan.skip(r, "duplikat_di_csv", f"duplikat dari baris {first.line} (kode sama, nama setara)")
 
         # --- Aturan 2: baris tanpa kode, kunci (distributor, nama) ---
         by_name: dict = defaultdict(list)
@@ -283,17 +309,20 @@ def build_plan(rows: list[Row], dist_index: dict, existing: dict, dist_reason: d
             if nkey in coded_names:
                 for r in grp:
                     plan.skip(r, "lewati_nama_sudah_berkode",
-                              "tanpa kode, tetapi nama sama dengan outlet berkode di distributor yang sama; dilewati, cek manual")
+                              "tanpa kode, nama sama dengan outlet berkode di distributor yang sama; cek manual")
                 continue
             if nkey in ex.name_uncoded:
                 for r in grp:
                     plan.skip(r, "sudah_ada", "data sudah ada (distributor + nama cocok)")
                 continue
-            first = grp[0]
+            first = pick(grp)
             plan.insert(did, first)
-            for r in grp[1:]:
-                plan.skip(r, "duplikat_di_csv", f"duplikat dari baris {first.line} (nama sama, tanpa kode)")
+            for r in grp:
+                if r is not first:
+                    plan.skip(r, "duplikat_di_csv", f"duplikat dari baris {first.line} (nama sama, tanpa kode)")
 
+    if len(plan.inserts) != len({r.line for _, r in plan.inserts}):
+        raise RuntimeError("Ada baris CSV yang masuk rencana insert lebih dari sekali")
     return plan
 
 
@@ -304,30 +333,38 @@ LABEL = {
     "sudah_ada": "Dilewati: data sudah ada",
     "duplikat_di_csv": "Duplikat di dalam CSV (diambil satu)",
     "konflik_kode_nama_beda": "Konflik: kode sama, nama beda (tidak dimasukkan)",
+    "nama_sama_tanpa_kode": "Dilewati: nama sudah ada di DB tanpa kode",
     "lewati_nama_sudah_berkode": "Dilewati: tanpa kode, nama sudah ada berkode",
     "distributor_tidak_ditemukan": "Dilewati: distributor tidak terpetakan / tidak ada",
     "nama_kosong": "Dilewati: nama kosong",
 }
-ATTENTION = ["konflik_kode_nama_beda", "lewati_nama_sudah_berkode", "duplikat_di_csv", "nama_kosong"]
+ATTENTION = ["konflik_kode_nama_beda", "nama_sama_tanpa_kode", "lewati_nama_sudah_berkode",
+             "duplikat_di_csv", "nama_kosong"]
 
 
-def write_reports(plan: Plan, outdir: Path, stamp: str):
-    outdir.mkdir(parents=True, exist_ok=True)
-    main = outdir / f"laporan_seeder_{stamp}.csv"
-    with open(main, "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=REPORT_COLS)
-        w.writeheader()
-        w.writerows(plan.report)
-
-    prefix_file = outdir / f"prefix_nama_{stamp}.csv"
-    with open(prefix_file, "w", newline="", encoding="utf-8-sig") as f:
+def write_csv(path: Path, header: list, rows) -> Path:
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
-        w.writerow(["baris_csv", "distributor", "prefix", "nama_asli", "nama_bersih", "kode", "hasil"])
-        for line, r in plan.rows_by_line.items():
-            if r.tag:
-                w.writerow([line, r.dist_raw.strip(), r.tag, r.nama_raw.strip(), r.nama,
-                            r.kode_raw.strip(), plan.outcome.get(line, "")])
-    return main, prefix_file
+        w.writerow(header)
+        w.writerows(rows)
+    return path
+
+
+def write_reports(plan: Plan, outdir: Path, stamp: str) -> list[Path]:
+    outdir.mkdir(parents=True, exist_ok=True)
+    main = write_csv(outdir / f"laporan_seeder_{stamp}.csv", REPORT_COLS,
+                     ([row[c] for c in REPORT_COLS] for row in plan.report))
+    prefix = write_csv(
+        outdir / f"prefix_nama_{stamp}.csv",
+        ["baris_csv", "distributor", "prefix", "nama_asli", "nama_bersih", "kode", "hasil"],
+        ([line, r.dist_raw.strip(), r.tag, r.nama_raw.strip(), r.nama, r.kode_raw.strip(),
+          plan.outcome.get(line, "")] for line, r in plan.rows_by_line.items() if r.tag))
+    masuk = write_csv(
+        outdir / f"akan_dimasukkan_{stamp}.csv",
+        ["baris_csv", "distributor", "nama_asli", "nama_bersih", "kode", "status"],
+        ([r.line, r.dist_raw.strip(), r.nama_raw.strip(), r.nama, r.kode or "",
+          STATUS_BLACKLIST if r.blacklist else DEFAULT_STATUS] for _, r in plan.inserts))
+    return [main, prefix, masuk]
 
 
 def print_summary(plan: Plan, total_rows: int, dry_run: bool, files, show: int):
@@ -336,23 +373,16 @@ def print_summary(plan: Plan, total_rows: int, dry_run: bool, files, show: int):
     print("RINGKASAN SEEDER OUTLET STT" + ("  [DRY-RUN, tidak ada yang ditulis]" if dry_run else ""))
     print("=" * 70)
     print(f"Baris CSV dibaca : {total_rows}")
-    for k in ["dimasukkan", "sudah_ada", "duplikat_di_csv", "konflik_kode_nama_beda",
-              "lewati_nama_sudah_berkode", "distributor_tidak_ditemukan", "nama_kosong"]:
-        print(f"  {LABEL[k]:<52} {c.get(k, 0):>7}")
+    for k, label in LABEL.items():
+        print(f"  {label:<52} {c.get(k, 0):>7}")
+    print(f"  {'Di antara yang dimasukkan: blacklist (nonaktif)':<52} "
+          f"{sum(r.blacklist for _, r in plan.inserts):>7}")
 
-    unmatched: dict = {}
-    for r in plan.report:
-        if r["jenis"] == "distributor_tidak_ditemukan":
-            e = unmatched.setdefault(r["distributor"], [0, r["keterangan"]])
-            e[0] += 1
+    unmatched = Counter(r["distributor"] for r in plan.report if r["jenis"] == "distributor_tidak_ditemukan")
     if unmatched:
         print("\nDistributor tidak terpetakan / tidak ada di DB (lengkapi distributor_map.csv):")
-        for name, (n, why) in sorted(unmatched.items(), key=lambda x: -x[1][0]):
-            print(f"  - {name}  ({n} baris)  [{why[:70]}]")
-        if len(unmatched) >= 10:
-            print("\n  >> Banyak distributor tidak ditemukan. Kemungkinan kode distributor di database berubah "
-                  "sehingga file pemetaan usang.\n     Ekspor daftar distributor dari database lalu jalankan: "
-                  "python -m seeds.rebuild_dist_map --db <ekspor.csv> --map <distributor_map.csv>")
+        for name, n in unmatched.most_common():
+            print(f"  - {name}  ({n} baris)")
 
     for k in ATTENTION:
         items = [r for r in plan.report if r["jenis"] == k]
@@ -360,7 +390,8 @@ def print_summary(plan: Plan, total_rows: int, dry_run: bool, files, show: int):
             continue
         print(f"\n{LABEL[k]}: {len(items)} baris (contoh {min(show, len(items))}):")
         for r in items[:show]:
-            print(f"  baris {r['baris_csv']:>6} | {r['distributor'][:28]:<28} | {r['kode']:<14} | {r['nama_bersih'][:34]:<34} | {r['keterangan'][:80]}")
+            print(f"  baris {r['baris_csv']:>6} | {r['distributor'][:28]:<28} | {r['kode']:<14} | "
+                  f"{r['nama_bersih'][:34]:<34} | {r['keterangan'][:80]}")
 
     tags = Counter(r.tag for r in plan.rows_by_line.values() if r.tag)
     if tags:
@@ -424,7 +455,6 @@ async def load_db_state(session, dist_map: dict):
 
 
 def print_dist_table(plan: Plan, rows: list[Row], dist_index: dict, id_to_kode: dict, kode_to_nama: dict):
-    """Ringkasan per distributor tujuan: untuk memeriksa pemetaan dengan mata."""
     csv_rows = Counter(dist_index.get(r.dist_key) for r in rows)
     masuk = Counter(did for did, _ in plan.inserts)
     print("\nRingkasan per distributor tujuan (kode | nama di database | baris CSV | outlet masuk):")
@@ -434,12 +464,16 @@ def print_dist_table(plan: Plan, rows: list[Row], dist_index: dict, id_to_kode: 
 
 
 async def update_names(session, plan: Plan, dist_index: dict) -> int:
-    """--update: samakan nama outlet berkode yang sudah ada dengan CSV."""
-    names: dict = defaultdict(dict)  # (distributor, kode) -> {key nama: nama}
+    """
+    --update: samakan nama outlet berkode yang sudah ada dengan CSV.
+    Status hanya diubah ke nonaktif jika nama di DB masih memuat label blacklist,
+    supaya outlet yang sudah diaktifkan lagi lewat aplikasi tidak dinonaktifkan ulang.
+    """
+    names: dict = defaultdict(dict)  # (distributor, kode) -> {pembanding: nama}
     for r in plan.rows_by_line.values():
         did = dist_index.get(r.dist_key)
         if did is not None and r.kode and r.nama:
-            names[(did, r.kode)][r.nama_key] = r.nama
+            names[(did, r.kode)][banding(r.nama)] = r.nama
 
     res = await session.execute(select(Outlet).where(getattr(Outlet, KODE_DIST_ATTR).is_not(None)))
     changed = 0
@@ -450,6 +484,8 @@ async def update_names(session, plan: Plan, dist_index: dict) -> int:
         nama = next(iter(found.values()))
         if outlet.nama_toko == nama[:MAX_NAMA_TOKO]:
             continue
+        if is_blacklist(outlet.nama_toko):
+            outlet.status = STATUS_BLACKLIST
         if outlet.pemilik_toko == outlet.nama_toko[:MAX_PEMILIK]:
             outlet.pemilik_toko = nama[:MAX_PEMILIK]
         outlet.nama_toko = nama[:MAX_NAMA_TOKO]
@@ -459,8 +495,8 @@ async def update_names(session, plan: Plan, dist_index: dict) -> int:
 
 
 async def insert_outlets(session, plan: Plan, id_to_kode: dict) -> list[dict]:
-    # Ambil nomor awal tiap distributor lewat generator aplikasi (sekaligus mengunci
-    # baris distributornya), lalu lanjutkan penomoran di memori.
+    # Nomor awal tiap distributor diambil lewat generator aplikasi (sekaligus mengunci
+    # baris distributornya), lalu penomoran dilanjutkan di memori.
     next_code: dict = {}
     for did in sorted({d for d, _ in plan.inserts}, key=lambda d: id_to_kode[d]):
         prefix, _, seq = (await generate_kode_outlet(session, did)).rpartition("-")
@@ -480,7 +516,7 @@ async def insert_outlets(session, plan: Plan, id_to_kode: dict) -> list[dict]:
             "nama_toko": r.nama[:MAX_NAMA_TOKO],
             "pemilik_toko": r.nama[:MAX_PEMILIK],
             "tipe_toko": DEFAULT_TIPE_TOKO,
-            "status": DEFAULT_STATUS,
+            "status": STATUS_BLACKLIST if r.blacklist else DEFAULT_STATUS,
         }))
         inserted.append({
             "kode_outlet": kode_sistem,
@@ -527,28 +563,27 @@ async def main(argv=None) -> int:
             for kode, exp, got in bad:
                 print(f"   {kode}: pemetaan mengharapkan '{exp}', database berisi '{got}'")
             if not args.dry_run and not args.skip_name_check:
-                print("\nSeeder dihentikan, tidak ada yang ditulis. Perbaiki kolom kode_distributor di file pemetaan "
+                print("\nSeeder dihentikan, tidak ada yang ditulis. Perbaiki file pemetaan "
                       "(atau --skip-name-check bila memang disengaja).")
                 return 2
-            print("   (dry-run / --skip-name-check: dilanjutkan, tetapi periksa pemetaan sebelum run nyata)")
 
         plan = build_plan(rows, dist_index, existing, dist_reason)
-        if args.update:
-            jumlah = await update_names(session, plan, dist_index)
-            print(f"\nNama outlet yang {'akan ' if args.dry_run else ''}diperbarui: {jumlah}")
+        try:
+            if args.update:
+                jumlah = await update_names(session, plan, dist_index)
+                print(f"\nNama outlet yang {'akan ' if args.dry_run else ''}diperbarui: {jumlah}")
             if args.dry_run:
                 await session.rollback()
-        if not args.dry_run:
-            try:
+            else:
                 inserted = await insert_outlets(session, plan, id_to_kode)
                 await session.commit()
-            except Exception:
-                await session.rollback()
-                raise
+        except Exception:
+            await session.rollback()
+            raise
     finished_at = datetime.now(timezone.utc)
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    files = list(write_reports(plan, args.report_dir, stamp))
+    files = write_reports(plan, args.report_dir, stamp)
     if not args.dry_run:
         files.append(write_manifest(
             args.report_dir, stamp, args=args, started_at=started_at, finished_at=finished_at,

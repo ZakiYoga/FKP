@@ -45,18 +45,18 @@ export function ClockCard() {
     <WidgetShell
       className="justify-center"
       bodyClassName="flex items-center"
-      action={
-        <button
-          type="button"
-          onClick={toggleVariant}
-          aria-label={variant === 'digital' ? 'Tampilkan jam analog' : 'Tampilkan jam digital'}
-          className="rounded-md p-1.5 text-muted hover:bg-subtle hover:text-content focus-visible:outline-2 focus-visible:outline-teal-400"
-        >
-          {variant === 'digital' ? <Watch className="h-4 w-4" aria-hidden /> : <Clock3 className="h-4 w-4" aria-hidden />}
-        </button>
-      }
     >
-      <div className="flex w-full items-center gap-4">
+      <div className="flex w-full items-center py-1 gap-4 relative">
+        <div className="absolute top-0 right-0">
+          <button
+            type="button"
+            onClick={toggleVariant}
+            aria-label={variant === 'digital' ? 'Tampilkan jam analog' : 'Tampilkan jam digital'}
+            className="rounded-md p-1.5 text-muted hover:bg-subtle hover:text-content focus-visible:outline-2 focus-visible:outline-teal-400"
+          >
+            {variant === 'digital' ? <Watch className="h-4 w-4" aria-hidden /> : <Clock3 className="h-4 w-4" aria-hidden />}
+          </button>
+        </div> 
         {variant === 'analog' && <AnalogFace now={now} tz={tz} />}
         <div className="min-w-0">
           <p className="flex items-baseline gap-1.5 tabular-nums text-content" aria-label={`Pukul ${fmtClock(now, tz)} ${zone}`}>

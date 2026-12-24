@@ -1511,7 +1511,13 @@ async def submit_fkp(fkp_id, user, kode_role, db, ttd: Optional[TtdInput] = None
         await _log(db, fkp.id, FkpStatus.SUBMITTED, FkpStatus.PCS_DITANGANI_APSM, user.id,
                    "Otomatis: FKP hanya berisi kemasan pcs, ditangani langsung oleh APSM.")
     else:
-        fkp.jalur = None   # reset bila disubmit ulang dari need_revision; diisi di admin_ho_review()
+        # Dihitung ulang di setiap submit, termasuk ajukan ulang dari need_revision.
+        total_qty = await _hitung_total_qty_jalur(fkp.id, db)
+        fkp.jalur = (
+            JalurFkp.APPROVAL_RSM
+            if total_qty <= BATAS_QTY_DIREKTUR
+            else JalurFkp.APPROVAL_DIREKTUR
+        )
 
     # Ttd lama batal (data pengajuan bisa berubah); ttd pengaju baru hanya non-pcs.
     await ttd_svc.supersede_signatures(db, fkp.id)
@@ -1608,9 +1614,14 @@ async def admin_ho_review(fkp_id, data: AdminHoReviewRequest, user, kode_role, d
     total_qty = await _hitung_total_qty_jalur(fkp_id, db)
     qty_lain = await _hitung_qty_tidak_dihitung(fkp_id, db)
 
+    jalur = fkp.jalur or (   # fallback untuk FKP lama yang jalurnya kosong
+        JalurFkp.APPROVAL_RSM
+        if total_qty <= BATAS_QTY_DIREKTUR
+        else JalurFkp.APPROVAL_DIREKTUR
+    )
     target_status = (
         FkpStatus.RSM_APPROVAL_FINAL
-        if total_qty <= BATAS_QTY_DIREKTUR
+        if jalur == JalurFkp.APPROVAL_RSM
         else FkpStatus.RSM_APPROVAL_INVESTIGASI
     )
 

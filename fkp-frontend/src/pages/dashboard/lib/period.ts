@@ -89,7 +89,7 @@ export function fmtShort(key: string, withYear = false): string {
 export function periodLabel(p: Periode): string {
   if (p.dari === p.sampai) return fmtShort(p.dari, true)
   const sameYear = p.dari.slice(0, 4) === p.sampai.slice(0, 4)
-  return `${fmtShort(p.dari, !sameYear)} sampai ${fmtShort(p.sampai, true)}`
+  return `${fmtShort(p.dari, !sameYear)} - ${fmtShort(p.sampai, true)}`
 }
 
 // ── Penyimpanan pilihan (per perangkat) ─────────────────────────────────────

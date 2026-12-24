@@ -70,7 +70,7 @@ export function WelcomeCard({
         </button>
       </div>
       {actions.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 bg-red-500">
           {actions.map((a) => (
             <button
               key={a.to}

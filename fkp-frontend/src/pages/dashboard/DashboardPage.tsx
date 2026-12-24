@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { NativeSelect } from '@mantine/core'
 import { AlertCircle, Check, LayoutGrid, Plus, RotateCcw } from 'lucide-react'
-import { USE_DASHBOARD_MOCK } from '@/api/dashboard'
 import { useDashboardAnalytics, useDashboardSummary } from '@/hooks/useDashboard'
 import { useKodeRole } from '@/store/authStore'
 import { DASHBOARD_ROLES, type DashboardRole } from '@/types/dashboard'
@@ -15,16 +14,27 @@ import { mergeDashboard } from './lib/view'
 import { loadPeriod, periodLabel, savePeriod, type PeriodState } from './lib/period'
 import { PeriodFilter } from './widgets/PeriodFilter'
 import { WidgetRenderer, type RenderContext } from './widgets/WidgetRenderer'
+import { DashboardMockContext, useDashboardMock } from './source'
 import { InlineAlert } from './widgets/shared'
 import { EmailVerificationBanner } from '@/components/layout/EmailVerificationBanner'
 
 const EMPTY: never[] = []
 
+/** `mock` menentukan sumber data: false = API asli, true = data contoh. */
+export function DashboardPage({ mock = false }: { mock?: boolean }) {
+  return (
+    <DashboardMockContext.Provider value={mock}>
+      <DashboardContent />
+    </DashboardMockContext.Provider>
+  )
+}
+
 /**
- * Halaman dashboard. Role diambil dari login; pada mode data contoh tersedia
+ * Isi dashboard. Role diambil dari login; pada mode data contoh tersedia
  * pemilih "Lihat sebagai" (juga lewat ?role=finance) untuk meninjau semua role.
  */
-export function DashboardPage() {
+function DashboardContent() {
+  const mock = useDashboardMock()
   const navigate = useNavigate()
   const kodeRole = useKodeRole()
   const [params, setParams] = useSearchParams()
@@ -36,8 +46,8 @@ export function DashboardPage() {
   }
 
   const ownRole = resolveDashboardRole(kodeRole)
-  const preview = USE_DASHBOARD_MOCK ? (params.get('role') as DashboardRole | null) : null
-  const role: DashboardRole | null = preview && DASHBOARD_ROLES.includes(preview) ? preview : (ownRole ?? (USE_DASHBOARD_MOCK ? 'admin_ho' : null))
+  const preview = mock ? (params.get('role') as DashboardRole | null) : null
+  const role: DashboardRole | null = preview && DASHBOARD_ROLES.includes(preview) ? preview : (ownRole ?? (mock ? 'admin_ho' : null))
 
   const defaults = useMemo(() => (role ? ROLE_LAYOUTS[role] : EMPTY), [role])
   const layout = useDashboardLayout(role, defaults)
@@ -66,7 +76,10 @@ export function DashboardPage() {
     loadingAnalytics: qa.isLoading,
     fetching: q.isFetching || qa.isFetching,
     updatedAt: q.dataUpdatedAt || undefined,
-    onNavigate: (to) => navigate(to),
+    // data contoh tidak punya halaman detail, jadi navigasi dimatikan
+    onNavigate: (to) => {
+      if (!mock) navigate(to)
+    },
     onRefresh: () => void q.refetch(),
   }
   const hidden = layout.items.filter((i) => i.hidden)
@@ -76,10 +89,10 @@ export function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className={cn('text-lg font-semibold', '')}>Dashboard</h1>
-          {USE_DASHBOARD_MOCK && <p className="text-xs text-amber-800 dark:text-amber-300">Memakai data contoh, bukan data sebenarnya.</p>}
+          {mock && <p className="text-xs text-amber-800 dark:text-amber-300">Memakai data contoh, bukan data sebenarnya.</p>}
         </div>
         <div className="flex flex-wrap items-end gap-2">
-          {USE_DASHBOARD_MOCK && (
+          {mock && (
             <NativeSelect
               size="xs"
               label="Lihat sebagai"

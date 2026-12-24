@@ -54,7 +54,7 @@ const TIPE_TOKO_SELECT_OPTIONS = TIPE_TOKO_OPTIONS.map((t) => ({ value: t.value,
 
 // ─── Steps ────────────────────────────────────────────────────────────────────
 
-const STEPS = ['Data Toko', 'Distribusi', 'Akun'] as const
+const STEPS = ['Data Toko', 'Distributor', 'Akun'] as const
 
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 

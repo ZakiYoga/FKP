@@ -38,6 +38,7 @@ import { SampleMasukPage } from '@/pages/SampleMasukPage'
 import { LAB_QC_VIEW_ROLES } from '@/constants/labQc'
 import LabQcWorkspacePage from '@/pages/lab-qc/LabQcWorkspacePage'
 import type { RouteHandle } from '@/lib/route-handle'
+import { DASHBOARD_PREVIEW_ENABLED } from '@/api/dashboard'
 
 // ── Breadcrumb helpers ──────────────────────────────────────────────────────
 const crumb = (...crumbs: NonNullable<RouteHandle['crumbs']>[]) => crumbs
@@ -106,6 +107,18 @@ export const router = createBrowserRouter([
                 element: <DashboardPage />,
                 handle: { crumbs: [] } satisfies RouteHandle,
               },
+
+              ...(DASHBOARD_PREVIEW_ENABLED
+                ? [
+                  {
+                    path: '/dashboard2',
+                    element: <DashboardPage key="preview" mock />,
+                    handle: {
+                      crumbs: [{ title: 'Dashboard Referensi' }],
+                    } satisfies RouteHandle,
+                  },
+                ]
+                : []),
 
               // Profile
               {
