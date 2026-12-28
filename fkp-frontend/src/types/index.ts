@@ -227,7 +227,7 @@ export interface Distributor {
   pemilik: string
   npwp: string | null
   no_telepon: string | null
-  email_perusahaan: string | null
+  email_perusahaan?: string | null
   alamat_lengkap: string | null
   kode_pos?: string | null
   status: string

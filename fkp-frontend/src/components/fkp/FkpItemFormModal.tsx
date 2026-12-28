@@ -18,6 +18,7 @@ import { TIPE_FOTO_OPTIONS, getDefaultTipe } from '@/constants/fkpAttachment'
 import { AuthenticatedImage } from '../AuthenticatedImage'
 import { addDays } from 'date-fns'
 import { kelompokFkp, kelompokKemasan, kemasanTersediaProduk } from '@/lib/kemasan'
+import { ItemDrafts } from '@/hooks/useItemDrafts'
 
 // ─── Tipe file dengan metadata ────────────────────────────────────────────────
 
@@ -39,6 +40,9 @@ interface Props {
     existingAttachments?: FkpAttachment[]
     onDeleteAttachment?: (attachmentId: string) => void
     variant?: 'add' | 'edit-saved'
+    draftKey: string
+    drafts: ItemDrafts
+    onDirtyChange?: (dirty: boolean) => void
     resetKey?: number
     onSave: (
         payload: FkpItemCreatePayload,
@@ -105,11 +109,11 @@ const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function DateFiel
 export function FkpItemFormModal({
     isOpen, onClose, products, initialData, initialFiles,
     existingAttachments, variant = 'add',
+    draftKey, drafts, onDirtyChange,
     resetKey = 0, onSave, isSaving = false,
     existingItems = []
 }: Props) {
     const [filesWithMeta, setFilesWithMeta] = useState<FileWithMeta[]>([])
-    const [localExisting, setLocalExisting] = useState<FkpAttachment[]>([])
     const [deletedAttachmentIds, setDeletedAttachmentIds] = useState<string[]>([])
 
     const [fotoError, setFotoError] = useState(false)
@@ -123,39 +127,43 @@ export function FkpItemFormModal({
     const originalExpired = initialData?.expired_date || null
     const schema = useMemo(() => buildItemSchema(originalExpired), [originalExpired])
 
-    const { register, control, handleSubmit, watch, reset, setValue, formState: { errors } } =
-        useForm<ItemFormData>({
+    const { register, control, handleSubmit, watch, reset, setValue, getValues,
+        formState: { errors, isDirty } } = useForm<ItemFormData>({
             resolver: zodResolver(schema),
             defaultValues: ITEM_FORM_BLANK,
         })
 
-    // ── Reset form & file lokal saat modal dibuka / item berganti ──────────────
-    // Sengaja TIDAK menyertakan `existingAttachments` di sini — efek ini hanya
-    // untuk reset form/file lokal saat instance "sesi edit" berubah (modal
-    // dibuka, atau resetKey berganti karena user pindah ke item lain).
     useEffect(() => {
         if (!isOpen) return
-        setDeletedAttachmentIds([])
+        const draft = drafts.get(draftKey)
+        setDeletedAttachmentIds(draft?.deletedIds ?? [])
         setFotoError(false)
         setFilesWithMeta((prev) => {
             prev.forEach((f) => URL.revokeObjectURL(f.preview))
-            // clone dengan preview URL baru, biar independen dari salinan di parent
-            return (initialFiles ?? []).map((f) => ({ ...f, preview: URL.createObjectURL(f.file) }))
+            return (draft?.files ?? initialFiles ?? [])
+                .map((f) => ({ ...f, preview: URL.createObjectURL(f.file) }))
         })
         reset(initialData ? { ...ITEM_FORM_BLANK, ...initialData } : ITEM_FORM_BLANK)
+        // nilai awal tetap jadi pembanding isDirty
+        if (draft) reset(draft.values, { keepDefaultValues: true })
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, resetKey])
 
-    // ── Sinkronkan foto tersimpan setiap kali prop existingAttachments berubah ──
-    // Dipisah dari efek di atas secara sengaja: data attachment item bisa baru
-    // tersedia (misalnya fetch selesai, atau item yang diedit berganti) pada
-    // commit yang berbeda dari saat `isOpen`/`resetKey` berubah. Tanpa efek
-    // terpisah ini, foto tersimpan bisa gagal tersinkron meski datanya sudah
-    // benar di prop (modal tetap menampilkan state localExisting yang lama/kosong).
+    const localExisting = (existingAttachments ?? [])
+        .filter((a) => !deletedAttachmentIds.includes(a.id))
+
+    const filesChanged =
+        filesWithMeta.length !== (initialFiles?.length ?? 0) ||
+        filesWithMeta.some((f, i) =>
+            f.file !== initialFiles?.[i]?.file ||
+            f.tipe_dokumen !== initialFiles?.[i]?.tipe_dokumen ||
+            f.keterangan !== initialFiles?.[i]?.keterangan)
+
+    const dirty = isDirty || filesChanged || deletedAttachmentIds.length > 0
+
     useEffect(() => {
-        if (!isOpen) return
-        setLocalExisting(existingAttachments ?? [])
-    }, [isOpen, existingAttachments])
+        onDirtyChange?.(isOpen && dirty)
+    }, [isOpen, dirty, onDirtyChange])
 
     // Cleanup preview URL saat unmount
     useEffect(() => {
@@ -245,7 +253,21 @@ export function FkpItemFormModal({
 
     const handleDeleteExisting = (att: FkpAttachment) => {
         setDeletedAttachmentIds((prev) => [...prev, att.id])
-        setLocalExisting((prev) => prev.filter((a) => a.id !== att.id))
+    }
+
+    // klik luar / X / Esc: simpan draft
+    const handleDismiss = () => {
+        if (dirty) drafts.save(draftKey, {
+            values: getValues(), files: filesWithMeta, deletedIds: deletedAttachmentIds,
+        })
+        else drafts.remove(draftKey)
+        onClose()
+    }
+
+    // tombol Batal: buang draft
+    const handleCancel = () => {
+        drafts.remove(draftKey)
+        onClose()
     }
 
     const handleFileAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -308,6 +330,7 @@ export function FkpItemFormModal({
             deskripsi_keluhan: data.deskripsi_keluhan || null,
         }
         await onSave(payload, filesWithMeta, data, deletedAttachmentIds)
+        drafts.remove(draftKey)
     }
 
     // Label qty dinamis sesuai kemasan
@@ -316,7 +339,7 @@ export function FkpItemFormModal({
         : 'Quantity'
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose}
+        <Modal isOpen={isOpen} onClose={handleDismiss}
             title={isEdit ? 'Edit Item Produk' : 'Tambah Item Produk'} size="lg">
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5 pr-1">
 
@@ -557,17 +580,16 @@ export function FkpItemFormModal({
 
                     <div className="grid sm:grid-cols-2 gap-3">
                         <DateField
-                            label="Tanggal Pembelian (Invoice)"
+                            label="Tgl. Invoice (Opsional)"
                             min="2025-01-01"
                             max={today}
-                            required
                             error={errors.tanggal_pembelian?.message}
                             {...register('tanggal_pembelian')}
                         />
                         <DateField
-                            label="Tanggal Dikonsumsi"
-                            min={watchTanggalBeli}
-                            required
+                            label="Tgl. Dikonsumsi (opsional)"
+                            min={watchTanggalBeli || '2025-01-01'}
+                            max={today}
                             error={errors.tanggal_dikonsumsi?.message}
                             {...register('tanggal_dikonsumsi')}
                         />
@@ -726,7 +748,7 @@ export function FkpItemFormModal({
 
                 {/* ── Footer ──────────────────────────────────────────── */}
                 <div className="flex gap-2 justify-end pt-4 border-t border-gray-100 dark:border-gray-400">
-                    <button type="button" onClick={onClose} className="btn-outline" disabled={isSaving}>
+                    <button type="button" onClick={handleCancel} className="btn-outline" disabled={isSaving}>
                         Batal
                     </button>
                     <button

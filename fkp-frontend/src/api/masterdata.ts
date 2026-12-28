@@ -88,6 +88,8 @@ export const distributorApi = {
     alamat_lengkap?: string | null
     kode_pos?: string | null
     kelurahan_id?: number | null
+    npwp: string | null
+    pic_user_id: string | null
   }): Promise<Distributor> => {
     const res = await api.post<Distributor>('/distributors/', data)
     return res.data
@@ -97,7 +99,7 @@ export const distributorApi = {
     nama_perusahaan: string
     pemilik: string
     no_telepon: string
-    email_perusahaan: string
+    email_perusahaan?: string | null
     alamat_lengkap: string
     kode_pos: string
     status: string

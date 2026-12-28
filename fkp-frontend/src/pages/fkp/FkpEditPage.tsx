@@ -1,9 +1,9 @@
-import { useParams, useNavigate, useBlocker } from 'react-router-dom'
+import { useParams, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Loader2, Upload, X, Plus, Pencil, Trash2, FileText } from 'lucide-react'
+import { ArrowLeft, Loader2, Upload, X, Plus, Pencil, Trash2 } from 'lucide-react'
 import { notifications } from '@mantine/notifications'
 import {
   useFkpDetail, useUpdateFkp, useDeleteAttachment,
@@ -26,6 +26,8 @@ import type { ItemFormData } from '@/schemas/itemFKPSchema'
 import { useFkpEditState, type PendingAddedItem } from '@/hooks/useFkpEditState'
 import { cekCampurKemasan } from '@/lib/kemasan'
 import PageHeader from '@/components/ui/PageHeader'
+import { useItemDrafts } from '@/hooks/useItemDrafts'
+import { UnsavedChangesGuard } from '@/components/ui/UnsavedChangesGuard'
 
 // ── Schema header ─────────────────────────────────────────────────────────────
 
@@ -79,8 +81,10 @@ export function FkpEditPage() {
   const [resetKey, setResetKey] = useState(0)
   const [isSavingItem, setIsSavingItem] = useState(false)
 
+  const drafts = useItemDrafts()
+  const [modalDirty, setModalDirty] = useState(false)
+
   // ── Confirm dialogs ───────────────────────────────────────────────────────
-  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [confirmDeleteItem, setConfirmDeleteItem] = useState<{
     type: 'existing'; itemId: string; label: string
   } | {
@@ -101,7 +105,6 @@ export function FkpEditPage() {
   // ── Local edit state ──────────────────────────────────────────────────────
   const {
     state: editState,
-    reset: resetEditState,
     visibleItems,
     totalItems,
     isDirty,
@@ -110,25 +113,19 @@ export function FkpEditPage() {
     addItem,
     removeAdded,
     updateAdded,
+    commitDeleted,
+    commitAdded,
+    commitPhotoDeleted,
+    commitPhotoAdded,
+    commitUpdated,
   } = useFkpEditState(fkp?.items ?? [])
 
   // ── Header form ───────────────────────────────────────────────────────────
   const { register, handleSubmit, reset: resetForm, formState: { errors, isDirty: isHeaderDirty } } =
     useForm<HeaderForm>({ resolver: zodResolver(buildHeaderSchema(isOutlet)) })
 
-  const hasUnsavedChanges = isDirty || isHeaderDirty
-
-  // ── Blocker navigasi ──────────────────────────────────────────────────────
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      hasUnsavedChanges &&
-      !isNavigatingAfterSaveRef.current && 
-      currentLocation.pathname !== nextLocation.pathname,
-  )
-
-  useEffect(() => {
-    if (blocker.state === 'blocked') setConfirmDiscard(true)
-  }, [blocker.state])
+  const hasUnsavedChanges = isDirty || isHeaderDirty ||
+    pendingFiles.length > 0 || drafts.hasDraft || modalDirty
 
   // ── Init ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -146,9 +143,8 @@ export function FkpEditPage() {
     resetForm({
       outlet_id: fkp.outlet_id ?? '',
       catatan_distributor: fkp.catatan_distributor ?? '',
-    })
-    resetEditState()
-  }, [fkp, canWrite, resetForm, resetEditState, navigate])
+    }, { keepDirtyValues: true })
+  }, [fkp, canWrite, resetForm, navigate])
 
   // ── Submit — eksekusi semua perubahan ─────────────────────────────────────
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -158,49 +154,57 @@ export function FkpEditPage() {
       notifications.show({ message: 'Minimal 1 item produk harus ada.', color: 'red' })
       return
     }
+    if (drafts.hasDraft) {
+      notifications.show({
+        message: 'Ada item yang belum disimpan. Buka item tersebut (atau Tambah Item), lalu klik Update/Tambah atau Batal.',
+        color: 'yellow',
+      })
+      return
+    }
+
+    const uploadFotoItem = async (itemId: string, f: FileWithMeta) => {
+      const form = new FormData()
+      form.append('file', f.file)
+      form.append('tipe_dokumen', f.tipe_dokumen)
+      if (f.keterangan) form.append('keterangan', f.keterangan)
+      await api.post(`/fkp/${id}/attachments`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        params: { fkp_item_id: itemId },
+      })
+      commitPhotoAdded(itemId, f.file)
+    }
 
     setIsSubmitting(true)
     try {
       // Step 1: Hapus item yang ditandai deleted
       for (const itemId of editState.deletedIds) {
         await deleteItemApi(itemId)
+        commitDeleted(itemId)
       }
 
       // Step 2: Update item existing + kelola fotonya
       for (const [itemId, changes] of Object.entries(editState.updated)) {
         await updateItemApi({ itemId, data: changes.payload })
 
-        // Hapus foto lama yang ditandai dihapus
         for (const attachmentId of changes.photosToDelete) {
           await deleteAttachment(attachmentId)
+          commitPhotoDeleted(itemId, attachmentId)
         }
-
-        // Upload foto baru
         for (const f of changes.photosToAdd) {
-          const form = new FormData()
-          form.append('file', f.file)
-          form.append('tipe_dokumen', f.tipe_dokumen)
-          if (f.keterangan) form.append('keterangan', f.keterangan)
-          await api.post(`/fkp/${id}/attachments`, form, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-            params: { fkp_item_id: itemId },
-          })
+          await uploadFotoItem(itemId, f)
         }
+        commitUpdated(itemId)
       }
 
       // Step 3: Tambah item baru + upload fotonya
       for (const addedItem of editState.added) {
         const newItem = await addItemApi(addedItem.payload)
+        commitAdded(addedItem.tempId, newItem.id)
+
         for (const f of addedItem.photos) {
-          const form = new FormData()
-          form.append('file', f.file)
-          form.append('tipe_dokumen', f.tipe_dokumen)
-          if (f.keterangan) form.append('keterangan', f.keterangan)
-          await api.post(`/fkp/${id}/attachments`, form, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-            params: { fkp_item_id: newItem.id },
-          })
+          await uploadFotoItem(newItem.id, f)
         }
+        commitUpdated(newItem.id)
       }
 
       // Step 4: Update header
@@ -210,10 +214,7 @@ export function FkpEditPage() {
             outlet_id: headerData.outlet_id || null,
             catatan_distributor: headerData.catatan_distributor || null,
           },
-          {
-            onSuccess: () => resolve(),
-            onError: (e) => reject(e),
-          },
+          { onSuccess: () => resolve(), onError: (e) => reject(e) },
         )
       })
 
@@ -221,6 +222,8 @@ export function FkpEditPage() {
       isNavigatingAfterSaveRef.current = true
       navigate(`/fkp/${id}`)
     } catch {
+      // Muat ulang agar tampilan sesuai dengan yang sudah tersimpan di server
+      queryClient.invalidateQueries({ queryKey: fkpKeys.detail(id!) })
       notifications.show({ message: 'Gagal menyimpan sebagian perubahan. Coba lagi.', color: 'red' })
     } finally {
       setIsSubmitting(false)
@@ -230,16 +233,6 @@ export function FkpEditPage() {
   // ── Batal / discard ───────────────────────────────────────────────────────
   const handleBatal = () => {
     navigate(`/fkp/${id}`)
-  }
-
-  const handleConfirmDiscard = () => {
-    setConfirmDiscard(false)
-    if (blocker.state === 'blocked') blocker.proceed()
-  }
-
-  const handleCancelDiscard = () => {
-    setConfirmDiscard(false)
-    if (blocker.state === 'blocked') blocker.reset()
   }
 
   // ── Modal helpers ─────────────────────────────────────────────────────────
@@ -293,6 +286,8 @@ export function FkpEditPage() {
 
   const handleConfirmDeleteItem = () => {
     if (!confirmDeleteItem) return
+    drafts.remove(confirmDeleteItem.type === 'existing'
+      ? confirmDeleteItem.itemId : confirmDeleteItem.tempId)
     if (confirmDeleteItem.type === 'existing') {
       markDeleted(confirmDeleteItem.itemId)
     } else {
@@ -304,7 +299,6 @@ export function FkpEditPage() {
   // ── itemToFormData helper ─────────────────────────────────────────────────
   const itemToFormData = (item: FkpItem): ItemFormData => {
     const isCustomKeluhan = !Object.keys(JENIS_KELUHAN_LABEL).includes(item.jenis_keluhan)
-    console.log('kondisi dari API:', item.ada_sample_keluhan, item.kondisi_sample, item.kondisi_sample_lainnya)
     return {
       product_id: item.product_id ?? '',
       jenis_kemasan: (item.jenis_kemasan as ItemFormData['jenis_kemasan']) ?? undefined,
@@ -399,7 +393,7 @@ export function FkpEditPage() {
         .filter((a) => a.fkp_item_id === item.id)
         .filter((a) => !pendingPhotosToDelete.includes(a.id))
       return {
-        initialData: itemToFormData(item),
+        initialData: itemToFormData({ ...item, ...pending?.payload } as FkpItem),
         initialFiles: pending?.photosToAdd ?? [],
         existingAttachments,
         variant: 'edit-saved' as const,
@@ -408,7 +402,7 @@ export function FkpEditPage() {
 
     // edit-added
     return {
-      initialData: null,
+      initialData: itemToFormData(modalMode.item.payload as unknown as FkpItem),
       initialFiles: modalMode.item.photos,
       existingAttachments: [],
       variant: 'add' as const,
@@ -821,18 +815,12 @@ export function FkpEditPage() {
         isSaving={isSavingItem}
         {...modalProps}
         existingItems={semuaItemKemasan.filter((i) => i.key !== keyItemDiedit)}
+        draftKey={keyItemDiedit ?? 'add'}
+        drafts={drafts}
+        onDirtyChange={setModalDirty}
       />
 
-      {/* ── Confirm: buang perubahan ──────────────────────────────── */}
-      <ConfirmDialog
-        isOpen={confirmDiscard}
-        onClose={handleCancelDiscard}
-        onConfirm={handleConfirmDiscard}
-        variant="warning"
-        title="Buang Perubahan?"
-        message="Ada perubahan yang belum disimpan. Jika kamu meninggalkan halaman ini, semua perubahan akan hilang."
-        confirmLabel="Ya, Tinggalkan"
-      />
+      <UnsavedChangesGuard when={hasUnsavedChanges} bypassRef={isNavigatingAfterSaveRef} />
 
       {/* ── Confirm: hapus item ───────────────────────────────────── */}
       <ConfirmDialog

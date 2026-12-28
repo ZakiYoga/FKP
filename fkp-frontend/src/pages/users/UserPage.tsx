@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Plus, Pencil, PowerOff, Eye, EyeOff, KeyRound, MoreVertical, CircleAlert, BadgeCheck, Users } from 'lucide-react'
+import { Plus, Pencil, PowerOff, Eye, EyeOff, KeyRound, MoreVertical, CircleAlert, BadgeCheck } from 'lucide-react'
 import { ActionIcon, Menu } from '@mantine/core'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useRoles, useCreateUser, useUpdateUser, useDeactivateUser, useUsersPage } from '@/hooks/useUsers'
+import { useDiscardConfirm } from '@/hooks/useDiscardConfirm'
 import { Modal } from '@/components/ui/Modal'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Input } from '@/components/ui/Input'
@@ -60,6 +61,14 @@ const updateSchema = z.object({
 type CreateForm = z.infer<typeof createSchema>
 type UpdateForm = z.infer<typeof updateSchema>
 
+const EMPTY_CREATE: CreateForm = {
+  role_id: '', first_name: '', last_name: '', gender: '', email: '', password: '', no_telepon: '',
+}
+
+const EMPTY_UPDATE: UpdateForm = {
+  role_id: '', first_name: '', last_name: '', gender: '', no_telepon: '', is_active: true,
+}
+
 export function UserPage() {
   const currentUser = useCurrentUser()
   const [search, setSearch] = useState('')
@@ -95,8 +104,14 @@ export function UserPage() {
   const { mutate: update, isPending: isUpdating } = useUpdateUser(editing?.id ?? '')
   const { mutate: deactivate, isPending: isDeactivating } = useDeactivateUser()
 
-  const createForm = useForm<CreateForm>({ resolver: zodResolver(createSchema) })
-  const updateForm = useForm<UpdateForm>({ resolver: zodResolver(updateSchema) })
+  const createForm = useForm<CreateForm>({ resolver: zodResolver(createSchema), defaultValues: EMPTY_CREATE })
+  const updateForm = useForm<UpdateForm>({ resolver: zodResolver(updateSchema), defaultValues: EMPTY_UPDATE })
+
+  const closeCreate = () => setModalType(null)
+  const closeEdit = () => { setModalType(null); setEditing(null) }
+
+  const createGuard = useDiscardConfirm(createForm.formState.isDirty, closeCreate, isCreating)
+  const editGuard = useDiscardConfirm(updateForm.formState.isDirty, closeEdit, isUpdating)
 
   // Opsi role untuk select di modal (value = id role)
   const roleOptions = roles.map((r) => ({ value: r.id, label: r.nama_role }))
@@ -117,7 +132,8 @@ export function UserPage() {
   ]
 
   const openCreate = () => {
-    createForm.reset()
+    createForm.reset(EMPTY_CREATE)
+    setShowPass(false)
     setModalType('create')
   }
 
@@ -142,7 +158,7 @@ export function UserPage() {
         gender: data.gender || null,
         no_telepon: data.no_telepon || null,
       },
-      { onSuccess: () => { setModalType(null); createForm.reset() } },
+      { onSuccess: () => { closeCreate(); createForm.reset(EMPTY_CREATE) } },
     )
   }
 
@@ -154,11 +170,9 @@ export function UserPage() {
         gender: data.gender || null,
         no_telepon: data.no_telepon || null,
       },
-      { onSuccess: () => { setModalType(null); setEditing(null) } },
+      { onSuccess: closeEdit },
     )
   }
-
-  if (isLoading) return <PageLoader />
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -174,7 +188,7 @@ export function UserPage() {
         }
       />
 
-      {/* Filter */}
+      {/* Filter — tetap terpasang saat data dimuat, supaya fokus pencarian tidak hilang */}
       <FilterBar
         search={search}
         onSearchChange={handleSearchChange}
@@ -183,86 +197,87 @@ export function UserPage() {
       />
 
       {/* Table */}
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm border">
-            <thead>
-              <tr className="border-b">
-                {['Nama', 'Email', 'Role', 'Status', 'Terakhir Login', 'Aksi'].map((h) => (
-                  <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {users.map((u) => {
-                const role = roles.find((r) => r.id === u.role_id)
-                const isSelf = u.id === currentUser?.id
-                return (
-                  <tr key={u.id} className="transition-colors">
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <UserAvatar user={u} size={32} className="shrink-0" />
-                        <div>
-                          <p className="font-semibold">{u.full_name}</p>
-                          {u.no_telepon && <p className="text-xs text-gray-400">{u.no_telepon}</p>}
-                          {isSelf && <span className="text-xs text-brand-500 font-medium">(Saya)</span>}
+      {isLoading ? <PageLoader /> : (
+        <div className="card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm border">
+              <thead>
+                <tr className="border-b">
+                  {['Nama', 'Email', 'Role', 'Status', 'Terakhir Login', 'Aksi'].map((h) => (
+                    <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {users.map((u) => {
+                  const role = roles.find((r) => r.id === u.role_id)
+                  const isSelf = u.id === currentUser?.id
+                  return (
+                    <tr key={u.id} className="transition-colors">
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <UserAvatar user={u} size={32} className="shrink-0" />
+                          <div>
+                            <p className="font-semibold">{u.full_name}</p>
+                            {u.no_telepon && <p className="text-xs text-gray-400">{u.no_telepon}</p>}
+                            {isSelf && <span className="text-xs text-brand-500 font-medium">(Saya)</span>}
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4 text-gray-600 dark:text-gray-500">
-                      <p className="flex items-center gap-1 leading-1">
-                        {u.email}
-                        {u.email_verified_at ? (
-                          <BadgeCheck className="w-4 h-4 text-brand-500" />
-                        ) : (
-                          <CircleAlert className="w-4 h-4 text-yellow-600" />
+                      </td>
+                      <td className="px-5 py-4 text-gray-600 dark:text-gray-500">
+                        <p className="flex items-center gap-1 leading-1">
+                          {u.email}
+                          {u.email_verified_at ? (
+                            <BadgeCheck className="w-4 h-4 text-brand-500" />
+                          ) : (
+                            <CircleAlert className="w-4 h-4 text-yellow-600" />
+                          )}
+                        </p>
+                      </td>
+                      <td className="px-5 py-4">
+                        {role && (
+                          <span className="badge bg-brand-50 text-brand-700">{role.nama_role}</span>
                         )}
-                      </p>
-
-                    </td>
-                    <td className="px-5 py-4">
-                      {role && (
-                        <span className="badge bg-brand-50 text-brand-700">{role.nama_role}</span>
-                      )}
-                    </td>
-                    <td className="px-5 py-4"><StatusToggleBadge status={u.is_active ? 'aktif' : 'nonaktif'} /></td>
-                    <td className="px-5 py-4 text-xs text-gray-400">
-                      {u.last_login ? formatRelative(u.last_login) : '—'}
-                    </td>
-                    <td className="px-5 py-4">
-                      <Menu position="bottom-end" shadow="md" width={200} withinPortal>
-                        <Menu.Target>
-                          <ActionIcon variant="subtle" color="gray" aria-label={`Aksi untuk ${u.full_name}`}>
-                            <MoreVertical size={16} />
-                          </ActionIcon>
-                        </Menu.Target>
-                        <Menu.Dropdown>
-                          <Menu.Item leftSection={<Pencil size={14} />} onClick={() => openEdit(u)}>
-                            Edit
-                          </Menu.Item>
-                          {!isSelf && (
-                            <Menu.Item leftSection={<KeyRound size={14} />} onClick={() => setResetTarget(u)}>
-                              Reset password
+                      </td>
+                      <td className="px-5 py-4"><StatusToggleBadge status={u.is_active ? 'aktif' : 'nonaktif'} /></td>
+                      <td className="px-5 py-4 text-xs text-gray-400">
+                        {u.last_login ? formatRelative(u.last_login) : '—'}
+                      </td>
+                      <td className="px-5 py-4">
+                        <Menu position="bottom-end" shadow="md" width={200} withinPortal>
+                          <Menu.Target>
+                            <ActionIcon variant="subtle" color="gray" aria-label={`Aksi untuk ${u.full_name}`}>
+                              <MoreVertical size={16} />
+                            </ActionIcon>
+                          </Menu.Target>
+                          <Menu.Dropdown>
+                            <Menu.Item leftSection={<Pencil size={14} />} onClick={() => openEdit(u)}>
+                              Edit
                             </Menu.Item>
-                          )}
-                          {!isSelf && u.is_active && (
-                            <>
-                              <Menu.Divider />
-                              <Menu.Item color="red" leftSection={<PowerOff size={14} />} onClick={() => setDeactivating(u)}>
-                                Nonaktifkan
+                            {!isSelf && (
+                              <Menu.Item leftSection={<KeyRound size={14} />} onClick={() => setResetTarget(u)}>
+                                Reset password
                               </Menu.Item>
-                            </>
-                          )}
-                        </Menu.Dropdown>
-                      </Menu>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                            )}
+                            {!isSelf && u.is_active && (
+                              <>
+                                <Menu.Divider />
+                                <Menu.Item color="red" leftSection={<PowerOff size={14} />} onClick={() => setDeactivating(u)}>
+                                  Nonaktifkan
+                                </Menu.Item>
+                              </>
+                            )}
+                          </Menu.Dropdown>
+                        </Menu>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
 
       <Pagination
         page={page}
@@ -273,7 +288,7 @@ export function UserPage() {
       />
 
       {/* Modal Create */}
-      <Modal isOpen={modalType === 'create'} onClose={() => setModalType(null)} title="Tambah User Baru" size="md">
+      <Modal isOpen={modalType === 'create'} onClose={createGuard.requestClose} title="Tambah User Baru" size="md">
         <form onSubmit={createForm.handleSubmit(onCreateSubmit)} className="space-y-4">
           <div>
             <label className="block">
@@ -332,16 +347,17 @@ export function UserPage() {
           </div>
           <Input label="No. Telepon" placeholder="08xxx" {...createForm.register('no_telepon')} />
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setModalType(null)} className="btn-outline">Batal</button>
+            <button type="button" onClick={createGuard.requestClose} disabled={isCreating} className="btn-outline">Batal</button>
             <button type="submit" disabled={isCreating} className="btn-primary">
               {isCreating ? 'Menyimpan...' : 'Buat User'}
             </button>
           </div>
         </form>
       </Modal>
+      {createGuard.discardDialog}
 
       {/* Modal Edit */}
-      <Modal isOpen={modalType === 'edit'} onClose={() => { setModalType(null); setEditing(null) }} title="Edit User" size="md">
+      <Modal isOpen={modalType === 'edit'} onClose={editGuard.requestClose} title="Edit User" size="md">
         <form onSubmit={updateForm.handleSubmit(onUpdateSubmit)} className="space-y-4">
           <div>
             <label className="block">
@@ -389,19 +405,22 @@ export function UserPage() {
             />
           </label>
           <Input label="No. Telepon" {...updateForm.register('no_telepon')} />
-          <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-            <input type="checkbox" {...updateForm.register('is_active')}
-              className="rounded-sm border-gray-300 text-brand-600" />
-            User aktif
-          </label>
+          {editing?.id !== currentUser?.id && (
+            <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+              <input type="checkbox" {...updateForm.register('is_active')}
+                className="rounded-sm border-gray-300 text-brand-600" />
+              User aktif
+            </label>
+          )}
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => { setModalType(null); setEditing(null) }} className="btn-outline">Batal</button>
+            <button type="button" onClick={editGuard.requestClose} disabled={isUpdating} className="btn-outline">Batal</button>
             <button type="submit" disabled={isUpdating} className="btn-primary">
               {isUpdating ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </Modal>
+      {editGuard.discardDialog}
 
       <ConfirmDialog
         isOpen={!!deactivating}

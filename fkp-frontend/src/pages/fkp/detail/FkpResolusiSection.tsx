@@ -45,7 +45,7 @@ export function FkpResolusiSection({
 }: { fkp: FkpDetail; flags: FkpFlags; onOpen: OnOpen }) {
   const token = useAuthStore((s) => s.token)
   const qc = useQueryClient()
-  const { runAction } = useFkpRunner({ id: fkp.id })
+  const { runAction, isConfirming } = useFkpRunner({ id: fkp.id })
   const { data: suratJalanList = [] } = useSuratJalanList(fkp.id)
   const { tipeResolusiAktif, resolusiTerkunci, canEditResolusi, bisaKelolaSj, bisaBuatSj } = flags
   const res = fkp.resolution
@@ -150,10 +150,12 @@ export function FkpResolusiSection({
                   <div className="flex flex-wrap gap-2 pt-1">
                     {sj.status === 'draft' && (
                       <button
+                        type="button"
                         className="btn-primary btn-sm"
+                        disabled={isConfirming}
                         onClick={() => runAction(async () => {
                           await warehouseApi.issue(fkp.id, sj.id)
-                          qc.invalidateQueries({ queryKey: warehouseKeys.list(fkp.id) })
+                          await qc.invalidateQueries({ queryKey: warehouseKeys.list(fkp.id) })
                         })}
                       >
                         Terbitkan (Generate PDF)
@@ -166,10 +168,12 @@ export function FkpResolusiSection({
                     )}
                     {sj.status === 'shipped' && (
                       <button
+                        type="button"
                         className="btn-primary btn-sm"
+                        disabled={isConfirming}
                         onClick={() => runAction(async () => {
                           await warehouseApi.confirmDelivery(fkp.id, sj.id)
-                          qc.invalidateQueries({ queryKey: warehouseKeys.list(fkp.id) })
+                          await qc.invalidateQueries({ queryKey: warehouseKeys.list(fkp.id) })
                         })}
                       >
                         Konfirmasi Diterima

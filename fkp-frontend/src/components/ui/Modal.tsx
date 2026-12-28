@@ -8,6 +8,7 @@ interface ModalProps {
   title?: string | undefined
   children: React.ReactNode
   size?: 'sm' | 'md' | 'lg' | 'xl'
+  hideHeader?: boolean
 }
 
 const SIZE_MAP = {
@@ -23,6 +24,7 @@ export function Modal({
   title,
   children,
   size = 'md',
+  hideHeader = false,
 }: ModalProps) {
   // Tutup modal dengan Escape
   useEffect(() => {
@@ -72,16 +74,18 @@ export function Modal({
         {/* Header */}
         <div
           className={cn(
-            'flex shrink-0 items-center px-4 py-4 sm:px-6',
+            'flex shrink-0 items-center',
             'border-gray-100 dark:border-gray-800',
-            title
-              ? 'justify-between border-b'
-              : 'justify-end',
+            hideHeader
+              ? 'absolute right-3 top-3 z-10'
+              : 'px-4 py-4 sm:px-6',
+            !hideHeader && (title ? 'justify-between border-b' : 'justify-end'),
           )}
         >
-          {title && (
+          {!hideHeader && title && (
             <h2
-              id="modal-title"
+              aria-labelledby={!hideHeader && title ? 'modal-title' : undefined}
+              aria-label={hideHeader ? (title ?? 'Dialog') : undefined}
               className="text-lg font-semibold tracking-tight text-gray-900 dark:text-gray-100"
             >
               {title}

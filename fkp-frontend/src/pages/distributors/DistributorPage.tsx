@@ -7,7 +7,8 @@ import {
   useDeactivateDistributor, useActivateDistributor, useAreas,
   useAssignableDistributorPicUsers,
 } from '@/hooks/useMasterData'
-import { Plus, Building2, Pencil, PowerOff, Phone, Mail, Power, Database, Truck } from 'lucide-react'
+import { useDiscardConfirm } from '@/hooks/useDiscardConfirm'
+import { Plus, Building2, Pencil, PowerOff, Phone, Mail, Power } from 'lucide-react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -47,6 +48,11 @@ const createSchema = z.object({
   kode_pos: z.string().optional(),
 })
 type CreateForm = z.infer<typeof createSchema>
+
+const EMPTY: CreateForm = {
+  area_id: '', nama_perusahaan: '', pemilik: '', pic_user_id: '', npwp: '',
+  no_telepon: '', email_perusahaan: '', alamat_lengkap: '', kode_pos: '',
+}
 
 const CAN_MANAGE = ['superadmin', 'admin_ho']
 
@@ -168,8 +174,9 @@ export function DistributorPage() {
     activate: isActivating,
   }
 
-  const { register, handleSubmit, reset, control, watch, setValue, formState: { errors } } = useForm<CreateForm>({
+  const { register, handleSubmit, reset, control, watch, setValue, formState: { errors, isDirty } } = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
+    defaultValues: EMPTY,
   })
 
   const areaId = watch('area_id')
@@ -190,13 +197,14 @@ export function DistributorPage() {
 
   const openCreate = () => {
     setEditing(null)
-    reset({})
+    reset(EMPTY)
     setModalOpen(true)
   }
 
   const openEdit = (d: Distributor) => {
     setEditing(d)
     reset({
+      ...EMPTY,
       area_id: d.area_id,
       nama_perusahaan: d.nama_perusahaan,
       pemilik: d.pemilik,
@@ -213,6 +221,8 @@ export function DistributorPage() {
     setModalOpen(false)
     reset()
   }
+
+  const { requestClose, discardDialog } = useDiscardConfirm(isDirty, closeModal, isSaving)
 
   const onSubmit = (data: CreateForm) => {
     const npwp = data.npwp?.replace(/\D/g, '') || null
@@ -233,7 +243,7 @@ export function DistributorPage() {
       ...data,
       npwp,
       pic_user_id,
-      email_perusahaan: data.email_perusahaan || undefined,
+      email_perusahaan: data.email_perusahaan || null,
       kode_pos: data.kode_pos || undefined,
     }
 
@@ -364,7 +374,7 @@ export function DistributorPage() {
       {/* Modal Form */}
       <Modal
         isOpen={modalOpen}
-        onClose={closeModal}
+        onClose={requestClose}
         title={editing ? 'Edit Distributor' : 'Tambah Distributor Baru'}
         size="lg"
       >
@@ -451,9 +461,8 @@ export function DistributorPage() {
             error={errors.alamat_lengkap?.message}
             {...register('alamat_lengkap')}
           />
-          <Input label="Alamat Lengkap" placeholder="Jl. ..." {...register('alamat_lengkap')} />
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={closeModal} className="btn-outline">
+            <button type="button" onClick={requestClose} disabled={isSaving} className="btn-outline">
               Batal
             </button>
             <button type="submit" disabled={isSaving} className="btn-primary">
@@ -462,6 +471,7 @@ export function DistributorPage() {
           </div>
         </form>
       </Modal>
+      {discardDialog}
 
       <ConfirmDialog
         isOpen={!!pendingAction}

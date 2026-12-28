@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Info,
   Loader2,
@@ -77,20 +78,20 @@ export function ConfirmDialog({
   const Icon = icon ? v.icon : null
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="sm">
-      <div className="space-y-4">
+    <Modal isOpen={isOpen} onClose={onClose} size="sm" title={title} hideHeader>
         {/* Icon dan informasi */}
-        <div className="flex flex-col items-center justify-center gap-3">
+        <div className="flex flex-col items-center justify-center gap-y-2 my-4">
           {Icon && (
-            <div
-              className={`
+          <div
+            className={`
                 flex h-16 w-16 shrink-0 items-center justify-center
                 rounded-full
                 ${v.iconBg}
               `}
-            >
-              <Icon className={`h-8 w-8 ${v.iconColor}`} />
-            </div>
+          >
+            {/* <Icon className={`h-8 w-8 ${v.iconColor}`} /> */}
+            <Check className='h-8 w-8' />
+          </div>
           )}
 
           {title && (
@@ -131,7 +132,6 @@ export function ConfirmDialog({
             )}
           </button>
         </div>
-      </div>
     </Modal>
   )
 }

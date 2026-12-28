@@ -8,6 +8,7 @@ import { WilayahPicker } from '@/components/ui/WilayahPicker'
 import { LocationPicker, type LatLng } from '@/components/ui/LocationPicker'
 import { WilayahPinHint } from '@/components/ui/WilayahPinHint'
 import { useWilayahFromPin } from '@/hooks/useWilayahFromPin'
+import { useDiscardConfirm } from '@/hooks/useDiscardConfirm'
 import { useAssignablePicUsers } from '@/hooks/useMasterData'
 import { userBriefLabel } from '@/types/outlet'
 import { useCreateOutlet, useUpdateOutlet, useDistributors } from '@/hooks/useMasterData'
@@ -27,24 +28,8 @@ type Props = {
     canAssignPic?: boolean
 }
 
-export function OutletFormModal({ isOpen, onClose, outlet, defaultDistributorId, canAssignPic = false }: Props) {
-    return (
-        <Modal
-            isOpen={isOpen}
-            onClose={onClose}
-            title={outlet ? 'Edit Outlet' : 'Tambah Outlet Baru'}
-            size="xl"
-        >
-            {isOpen && (
-                <OutletForm
-                    outlet={outlet}
-                    defaultDistributorId={defaultDistributorId}
-                    canAssignPic={canAssignPic}
-                    onClose={onClose}
-                />
-            )}
-        </Modal>
-    )
+export function OutletFormModal({ isOpen, ...props }: Props) {
+    return isOpen ? <OutletForm {...props} /> : null
 }
 
 function OutletForm({ outlet, defaultDistributorId, canAssignPic = false, onClose }: Omit<Props, 'isOpen'>) {
@@ -64,13 +49,15 @@ function OutletForm({ outlet, defaultDistributorId, canAssignPic = false, onClos
     const { mutate: update, isPending: isUpdating } = useUpdateOutlet(outlet?.id ?? '')
     const isSaving = isCreating || isUpdating
 
-    const { register, handleSubmit, control, watch, setValue, setFocus, formState: { errors } } =
+    const { register, handleSubmit, control, watch, setValue, setFocus, formState: { errors, isDirty } } =
         useForm<OutletFormValues>({
             resolver: zodResolver(outletSchema),
             defaultValues: outlet
                 ? toOutletFormValues(outlet)
                 : { ...OUTLET_DEFAULT_VALUES, distributor_id: defaultDistributorId ?? '' },
         })
+
+    const { requestClose, discardDialog } = useDiscardConfirm(isDirty, onClose, isSaving)
 
     // Dropdown PIC: daftar user yang bisa ditugaskan pada distributor terpilih.
     const distributorId = watch('distributor_id')
@@ -87,7 +74,6 @@ function OutletForm({ outlet, defaultDistributorId, canAssignPic = false, onClos
     }, [picUsers, outlet?.pic_user_id])
 
     const onInvalid = (errs: FieldErrors<OutletFormValues>) => {
-        console.log('Form errors:', errs)
         const firstField = Object.keys(errs)[0] as keyof OutletFormValues | undefined
         const firstMessage = firstField ? errs[firstField]?.message : undefined
 
@@ -129,150 +115,162 @@ function OutletForm({ outlet, defaultDistributorId, canAssignPic = false, onClos
     }
 
     return (
-        <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-4">
-            <div>
-                <label htmlFor="distributor_id" className="label label-required">Distributor</label>
-                <Controller
-                    name="distributor_id"
-                    control={control}
-                    render={({ field }) => (
-                        <SearchableSelect
-                            id="distributor_id"
-                            placeholder="Cari atau pilih distributor"
-                            options={distributorOptions}
-                            value={field.value || null}
-                            onChange={(v) => {
-                                field.onChange(v ?? '')
-                                // PIC milik distributor lama tidak berlaku lagi
-                                setValue('pic_user_id', '')
-                            }}
-                            onBlur={field.onBlur}
-                            ref={field.ref}
-                            disabled={!!outlet}
-                            error={errors.distributor_id?.message}
+        <>
+            <Modal
+                isOpen
+                onClose={requestClose}
+                title={outlet ? 'Edit Outlet' : 'Tambah Outlet Baru'}
+                size="xl"
+            >
+                <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-4">
+                    <div>
+                        <label htmlFor="distributor_id" className="label label-required">Distributor</label>
+                        <Controller
+                            name="distributor_id"
+                            control={control}
+                            render={({ field }) => (
+                                <SearchableSelect
+                                    id="distributor_id"
+                                    placeholder="Cari atau pilih distributor"
+                                    options={distributorOptions}
+                                    value={field.value || null}
+                                    onChange={(v) => {
+                                        field.onChange(v ?? '')
+                                        // PIC milik distributor lama tidak berlaku lagi
+                                        setValue('pic_user_id', '')
+                                    }}
+                                    onBlur={field.onBlur}
+                                    ref={field.ref}
+                                    disabled={!!outlet}
+                                    error={errors.distributor_id?.message}
+                                />
+                            )}
                         />
-                    )}
-                />
-            </div>
+                    </div>
 
-            <div className="grid grid-cols-2 gap-4">
-                <Input
-                    label="Nama Toko"
-                    required
-                    error={errors.nama_toko?.message}
-                    {...register('nama_toko')}
-                />
-                <Input
-                    label="Pemilik Toko"
-                    required
-                    error={errors.pemilik_toko?.message}
-                    {...register('pemilik_toko')}
-                />
-            </div>
-
-            <div>
-                <label htmlFor="tipe_toko" className="label label-required">Tipe Toko</label>
-                <Controller
-                    name="tipe_toko"
-                    control={control}
-                    render={({ field }) => (
-                        <SearchableSelect
-                            id="tipe_toko"
-                            placeholder="Cari atau pilih tipe toko"
-                            options={TIPE_TOKO_SELECT_OPTIONS}
-                            value={field.value || null}
-                            onChange={(v) => field.onChange(v ?? '')}
-                            onBlur={field.onBlur}
-                            ref={field.ref}
-                            error={errors.tipe_toko?.message}
+                    <div className="grid grid-cols-2 gap-4">
+                        <Input
+                            label="Nama Toko"
+                            required
+                            error={errors.nama_toko?.message}
+                            {...register('nama_toko')}
                         />
-                    )}
-                />
-            </div>
+                        <Input
+                            label="Pemilik Toko"
+                            required
+                            error={errors.pemilik_toko?.message}
+                            {...register('pemilik_toko')}
+                        />
+                    </div>
 
-            {canAssignPic && (
-                <div>
-                    <label htmlFor="pic_user_id" className="label">PIC (akun outlet)</label>
-                    <Controller
-                        name="pic_user_id"
-                        control={control}
-                        render={({ field }) => (
-                            <SearchableSelect
-                                id="pic_user_id"
-                                placeholder={distributorId ? 'Cari atau pilih user' : 'Pilih distributor dulu'}
-                                options={picOptions}
-                                value={field.value || null}
-                                onChange={(v) => field.onChange(v ?? '')}
-                                onBlur={field.onBlur}
-                                ref={field.ref}
-                                disabled={!distributorId || isSaving}
-                                error={errors.pic_user_id?.message}
+                    <div>
+                        <label htmlFor="tipe_toko" className="label label-required">Tipe Toko</label>
+                        <Controller
+                            name="tipe_toko"
+                            control={control}
+                            render={({ field }) => (
+                                <SearchableSelect
+                                    id="tipe_toko"
+                                    placeholder="Cari atau pilih tipe toko"
+                                    options={TIPE_TOKO_SELECT_OPTIONS}
+                                    value={field.value || null}
+                                    onChange={(v) => field.onChange(v ?? '')}
+                                    onBlur={field.onBlur}
+                                    ref={field.ref}
+                                    error={errors.tipe_toko?.message}
+                                />
+                            )}
+                        />
+                    </div>
+
+                    {canAssignPic && (
+                        <div>
+                            <label htmlFor="pic_user_id" className="label">PIC (akun outlet)</label>
+                            <Controller
+                                name="pic_user_id"
+                                control={control}
+                                render={({ field }) => (
+                                    <SearchableSelect
+                                        id="pic_user_id"
+                                        placeholder={distributorId ? 'Cari atau pilih user' : 'Pilih distributor dulu'}
+                                        options={picOptions}
+                                        value={field.value || null}
+                                        onChange={(v) => field.onChange(v ?? '')}
+                                        onBlur={field.onBlur}
+                                        ref={field.ref}
+                                        disabled={!distributorId || isSaving}
+                                        error={errors.pic_user_id?.message}
+                                    />
+                                )}
                             />
-                        )}
+                        </div>
+                    )}
+
+                    <Input
+                        label="Email"
+                        type="email"
+                        error={errors.email?.message}
+                        {...register('email')}
                     />
-                </div>
-            )}
 
-            <Input
-                label="Email"
-                type="email"
-                error={errors.email?.message}
-                {...register('email')}
-            />
+                    <Input
+                        label="Alamat (Jl./Blok/No.)"
+                        required
+                        placeholder="mis. Jl. Pandanaran No. 12 / Pasar Senen Blok A / Ruko 3"
+                        error={errors.alamat_lengkap?.message}
+                        {...register('alamat_lengkap')}
+                    />
 
-            <Input
-                label="Alamat (Jl./Blok/No.)"
-                required
-                placeholder="mis. Jl. Pandanaran No. 12 / Pasar Senen Blok A / Ruko 3"
-                error={errors.alamat_lengkap?.message}
-                {...register('alamat_lengkap')}
-            />
+                    {/* WilayahPicker me-return item grid (termasuk "Cari cepat" selebar penuh), jadi harus dibungkus grid. */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <WilayahPicker
+                            key={wilayahPin.suggest?.key ?? 0}
+                            initial={wilayahPin.suggest?.initial ?? outlet?.wilayah}
+                            readOnly={isSaving}
+                            error={errors.kelurahan_id?.message}
+                            onChange={(id, kodePos) => {
+                                setValue('kelurahan_id', id, { shouldDirty: true, shouldValidate: true })
+                                if (kodePos) setValue('kode_pos', kodePos, { shouldDirty: true, shouldValidate: true })
+                            }}
+                        />
+                        <Input
+                            label="Kode Pos"
+                            inputMode="numeric"
+                            maxLength={10}
+                            error={errors.kode_pos?.message}
+                            {...register('kode_pos')}
+                        />
+                    </div>
+                    <WilayahPinHint
+                        state={wilayahPin.state}
+                        candidates={wilayahPin.candidates}
+                        onPick={wilayahPin.apply}
+                    />
 
-            {/* WilayahPicker me-return item grid (termasuk "Cari cepat" selebar penuh), jadi harus dibungkus grid. */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <WilayahPicker
-                    key={wilayahPin.suggest?.key ?? 0}
-                    initial={wilayahPin.suggest?.initial ?? outlet?.wilayah}
-                    readOnly={isSaving}
-                    error={errors.kelurahan_id?.message}
-                    onChange={(id, kodePos) => {
-                        setValue('kelurahan_id', id, { shouldDirty: true, shouldValidate: true })
-                        if (kodePos) setValue('kode_pos', kodePos, { shouldDirty: true, shouldValidate: true })
-                    }}
-                />
-                <Input
-                    label="Kode Pos"
-                    inputMode="numeric"
-                    maxLength={10}
-                    error={errors.kode_pos?.message}
-                    {...register('kode_pos')}
-                />
-            </div>
-            <WilayahPinHint
-                state={wilayahPin.state}
-                candidates={wilayahPin.candidates}
-                onPick={wilayahPin.apply}
-            />
+                    {/* Latitude/longitude read-only; nilainya diisi dari pin di peta di bawahnya. */}
+                    <div className="grid grid-cols-2 gap-4">
+                        <Input label="Latitude" readOnly error={errors.latitude?.message} {...register('latitude')} />
+                        <Input label="Longitude" readOnly error={errors.longitude?.message} {...register('longitude')} />
+                    </div>
+                    {/* autoLocate=false: di halaman admin, lokasi perangkat adalah lokasi admin, bukan lokasi outlet. */}
+                    <LocationPicker
+                        value={position}
+                        onChange={handleLocationChange}
+                        disabled={isSaving}
+                        autoLocate={false}
+                    />
 
-            {/* Latitude/longitude read-only; nilainya diisi dari pin di peta di bawahnya. */}
-            <div className="grid grid-cols-2 gap-4">
-                <Input label="Latitude" readOnly error={errors.latitude?.message} {...register('latitude')} />
-                <Input label="Longitude" readOnly error={errors.longitude?.message} {...register('longitude')} />
-            </div>
-            {/* autoLocate=false: di halaman admin, lokasi perangkat adalah lokasi admin, bukan lokasi outlet. */}
-            <LocationPicker
-                value={position}
-                onChange={handleLocationChange}
-                disabled={isSaving}
-                autoLocate={false}
-            />
-
-            <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={onClose} className="btn-outline">Batal</button>
-                <button type="submit" disabled={isSaving} className="btn-primary">
-                    {isSaving ? 'Menyimpan...' : outlet ? 'Simpan' : 'Tambah'}
-                </button>
-            </div>
-        </form>
+                    <div className="flex justify-end gap-2 pt-2">
+                        <button type="button" onClick={requestClose} disabled={isSaving} className="btn-outline">
+                            Batal
+                        </button>
+                        <button type="submit" disabled={isSaving} className="btn-primary">
+                            {isSaving ? 'Menyimpan...' : outlet ? 'Simpan' : 'Tambah'}
+                        </button>
+                    </div>
+                </form>
+            </Modal>
+            {discardDialog}
+        </>
     )
 }

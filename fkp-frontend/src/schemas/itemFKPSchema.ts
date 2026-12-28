@@ -53,16 +53,14 @@ export const buildItemSchema = (originalExpiredDate?: string | null) =>
       kondisi_sample_lainnya: z.string().optional(),
       tanggal_pembelian: z
         .string()
-        .min(1, 'Tanggal pembelian wajib diisi')
         .refine(
-          (val) => val >= '2025-01-01',
+          (val) => !val || val >= '2025-01-01',
           { message: 'Tanggal pembelian minimal tahun 2025' }
         ),
       tanggal_dikonsumsi: z
         .string()
-        .min(1, 'Tanggal dikonsumsi wajib diisi')
         .refine(
-          (val) => val >= '2025-01-01',
+          (val) => !val || val >= '2025-01-01',
           { message: 'Tanggal dikonsumsi minimal tahun 2025' }
         ),
       jenis_keluhan: z.string().min(1, 'Jenis keluhan wajib dipilih'),

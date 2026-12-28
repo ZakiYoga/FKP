@@ -18,6 +18,8 @@ import { fkpApi } from '@/api/fkp'
 import type { ItemFormData } from '@/schemas/itemFKPSchema'
 import { cekCampurKemasan } from '@/lib/kemasan'
 import PageHeader from '@/components/ui/PageHeader'
+import { useItemDrafts } from '@/hooks/useItemDrafts'
+import { UnsavedChangesGuard } from '@/components/ui/UnsavedChangesGuard'
 
 
 // ─── Schema header FKP ────────────────────────────────────────────────────────
@@ -65,6 +67,9 @@ export function FkpCreatePage() {
     const [editingKey, setEditingKey] = useState<string | null>(null)
     const editingItem = items.find((i) => i._key === editingKey) ?? null
     const [submitMode, setSubmitMode] = useState<'draft' | 'submit'>('draft')
+    const drafts = useItemDrafts()
+    const [modalDirty, setModalDirty] = useState(false)
+    const savedRef = useRef(false)
 
     const { mutateAsync: createFkp, isPending: isCreating } = useCreateFkp()
     const isOutlet = kodeRole === 'outlet'
@@ -75,11 +80,14 @@ export function FkpCreatePage() {
 
     const {
         register, control, handleSubmit, watch, setValue,
-        formState: { errors },
+        formState: { errors, dirtyFields },
     } = useForm<HeaderForm>({
         resolver: zodResolver(buildHeaderSchema(isOutlet)),
         // defaultValues: { prioritas: 'reguler' },
     })
+
+    const hasUnsaved = Object.keys(dirtyFields).length > 0 ||
+        items.length > 0 || drafts.hasDraft || modalDirty
 
     const watchDistributor = watch('distributor_id')
     const watchOutlet = watch('outlet_id')
@@ -199,7 +207,10 @@ export function FkpCreatePage() {
         }
     }
 
-    const removeItem = (key: string) => setItems((prev) => prev.filter((i) => i._key !== key))
+    const removeItem = (key: string) => {
+        drafts.remove(key)
+        setItems((prev) => prev.filter((i) => i._key !== key))
+    }
 
     // ── Submit FKP ───────────────────────────────────────────────────────────
     const onSubmit = async (header: HeaderForm) => {
@@ -247,6 +258,7 @@ export function FkpCreatePage() {
                 }
             }
 
+            savedRef.current = true
             navigate(`/fkp/${fkp.id}`)
         } catch { /* error di-handle oleh mutation onError */ }
     }
@@ -446,7 +458,7 @@ export function FkpCreatePage() {
                                                                 name="lokasi_radio"
                                                                 className="accent-brand-600 shrink-0"
                                                                 checked={isChecked}
-                                                                onChange={() => setValue('lokasi_pembelian', value, { shouldValidate: true })}
+                                                                onChange={() => setValue('lokasi_pembelian', value, { shouldValidate: true, shouldDirty: true })}
                                                             />
                                                             <div className="min-w-0 flex-1">
                                                                 <p className="text-sm font-medium text-gray-800 dark:text-gray-100 break-words">{d.nama_perusahaan}</p>
@@ -652,9 +664,14 @@ export function FkpCreatePage() {
                 initialFiles={editingItem?.files}
                 existingItems={items.filter((i) => i._key !== editingKey).map((i) => i.payload)}
                 variant={editingItem ? 'edit-saved' : 'add'}
+                draftKey={editingKey ?? 'add'}
+                drafts={drafts}
+                onDirtyChange={setModalDirty}
                 onSave={handleItemSave}
                 isSaving={isSavingItem}
             />
+
+            <UnsavedChangesGuard when={hasUnsaved} bypassRef={savedRef} />
         </div>
     )
 }

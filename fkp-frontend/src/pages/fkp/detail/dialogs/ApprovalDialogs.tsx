@@ -4,6 +4,7 @@ import { Textarea } from '@/components/ui/Textarea'
 import { SignaturePicker } from '@/components/signature/SignaturePicker'
 import { FkpItemReviewForm, type ApsmReviewState, APSM_REVIEW_BLANK } from '@/components/fkp/FkpItemReviewForm'
 import { useSignatureSigner } from '@/hooks/useSignatureSigner'
+import { useDiscardConfirm } from '@/hooks/useDiscardConfirm'
 import { useSuratJalanList } from '@/hooks/useWarehouse'
 import { useAuthStore, useKodeRole } from '@/store/authStore'
 import { fkpApi } from '@/api/fkp'
@@ -65,6 +66,8 @@ function ApsmReviewDialog({ fkp, products, onClose }: Base & { products: Product
   const { runSigned, isConfirming } = useFkpRunner({ id: fkp.id, onClose, signer })
   const [apsmReviews, setApsmReviews] = useState<Record<string, ApsmReviewState>>({})
   const [catatan, setCatatan] = useState('')
+  const dirty = !!catatan.trim() || Object.keys(apsmReviews).length > 0
+  const { requestClose, discardDialog } = useDiscardConfirm(dirty, onClose, isConfirming)
 
   const confirm = () => runSigned((ttd) => fkpApi.apsmReview(fkp.id, {
     catatan_apsm: catatan || null,
@@ -81,23 +84,26 @@ function ApsmReviewDialog({ fkp, products, onClose }: Base & { products: Product
   }, ttd))
 
   return (
-    <Modal isOpen onClose={isConfirming ? noop : onClose} title="Review APSM" size="lg">
-      <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
-        <p className="text-sm text-gray-600">Isi rekomendasi per item (opsional), lalu teruskan ke Admin HO.</p>
-        {fkp.items.map((item) => (
-          <FkpItemReviewForm
-            key={item.id} prefix="apsm" item={item} products={products}
-            value={apsmReviews[item.id] ?? APSM_REVIEW_BLANK}
-            onChange={(v) => setApsmReviews((p) => ({ ...p, [item.id]: v }))}
-          />
-        ))}
-        <Textarea label="Catatan Tambahan APSM (opsional)" value={catatan}
-          onChange={(e) => setCatatan(e.target.value)} rows={3} />
-        <SignaturePicker signer={signer} disabled={isConfirming} />
-        <ModalFooter onCancel={onClose} onConfirm={confirm}
-          isLoading={isConfirming} disabled={!signer.siap} confirmLabel="Teruskan ke Admin HO" />
-      </div>
-    </Modal>
+    <>
+      <Modal isOpen onClose={requestClose} title="Review APSM" size="lg">
+        <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+          <p className="text-sm text-gray-600">Isi rekomendasi per item (opsional), lalu teruskan ke Admin HO.</p>
+          {fkp.items.map((item) => (
+            <FkpItemReviewForm
+              key={item.id} prefix="apsm" item={item} products={products}
+              value={apsmReviews[item.id] ?? APSM_REVIEW_BLANK}
+              onChange={(v) => setApsmReviews((p) => ({ ...p, [item.id]: v }))}
+            />
+          ))}
+          <Textarea label="Catatan Tambahan APSM (opsional)" value={catatan}
+            onChange={(e) => setCatatan(e.target.value)} rows={3} />
+          <SignaturePicker signer={signer} disabled={isConfirming} />
+          <ModalFooter onCancel={requestClose} onConfirm={confirm}
+            isLoading={isConfirming} disabled={!signer.siap} confirmLabel="Teruskan ke Admin HO" />
+        </div>
+      </Modal>
+      {discardDialog}
+    </>
   )
 }
 
@@ -106,6 +112,7 @@ function AdminHoReviewDialog({ fkp, flags, onClose }: Base & { flags: FkpFlags }
   const signer = useFkpSigner(fkp, 'admin_ho_review')
   const { runSigned, isConfirming } = useFkpRunner({ id: fkp.id, onClose, signer })
   const [catatan, setCatatan] = useState('')
+  const { requestClose, discardDialog } = useDiscardConfirm(!!catatan.trim(), onClose, isConfirming)
   const { jalurRsm, hasResolusi, totalQtyKlaim } = flags
 
   const confirm = () => {
@@ -114,19 +121,22 @@ function AdminHoReviewDialog({ fkp, flags, onClose }: Base & { flags: FkpFlags }
   }
 
   return (
-    <Modal isOpen onClose={isConfirming ? noop : onClose} title="Teruskan ke MSM" size="md">
-      <div className="space-y-4">
-        <div className="text-sm text-gray-600">
-          <p>FKP ini akan diteruskan ke MSM untuk persetujuan {jalurRsm ? 'akhir' : 'investigasi'}.</p>
-          <p className="font-medium">(total klaim {totalQtyKlaim})</p>
+    <>
+      <Modal isOpen onClose={requestClose} title="Teruskan ke MSM" size="md">
+        <div className="space-y-4">
+          <div className="text-sm text-gray-600">
+            <p>FKP ini akan diteruskan ke MSM untuk persetujuan {jalurRsm ? 'akhir' : 'investigasi'}.</p>
+            <p className="font-medium">(total klaim {totalQtyKlaim})</p>
+          </div>
+          <Textarea label="Catatan Tambahan Admin HO ke MSM (opsional)" value={catatan}
+            onChange={(e) => setCatatan(e.target.value)} rows={3} />
+          <SignaturePicker signer={signer} disabled={isConfirming} />
+          <ModalFooter onCancel={requestClose} onConfirm={confirm}
+            isLoading={isConfirming} disabled={!signer.siap || (jalurRsm && !hasResolusi)} confirmLabel="Teruskan ke MSM" />
         </div>
-        <Textarea label="Catatan Tambahan Admin HO ke MSM (opsional)" value={catatan}
-          onChange={(e) => setCatatan(e.target.value)} rows={3} />
-        <SignaturePicker signer={signer} disabled={isConfirming} />
-        <ModalFooter onCancel={onClose} onConfirm={confirm}
-          isLoading={isConfirming} disabled={!signer.siap || (jalurRsm && !hasResolusi)} confirmLabel="Teruskan ke MSM" />
-      </div>
-    </Modal>
+      </Modal>
+      {discardDialog}
+    </>
   )
 }
 
@@ -138,6 +148,7 @@ function NoteDialog({ fkp, flags, tipe, onClose }: Base & { flags: FkpFlags; tip
   const signer = useFkpSigner(fkp, tipe)
   const { runAction, runSigned, isConfirming } = useFkpRunner({ id: fkp.id, onClose, signer })
   const [catatan, setCatatan] = useState('')
+  const { requestClose, discardDialog } = useDiscardConfirm(!!catatan.trim(), onClose, isConfirming)
   // Daftar SJ hanya relevan untuk peringatan Tutup FKP
   const { data: suratJalanList = [] } = useSuratJalanList(tipe === 'close' ? fkp.id : undefined)
   const { closeWarnings, closeBlockers } = hitungCloseInfo(fkp, flags, suratJalanList)
@@ -160,39 +171,42 @@ function NoteDialog({ fkp, flags, tipe, onClose }: Base & { flags: FkpFlags; tip
   }
 
   return (
-    <Modal
-      isOpen
-      onClose={isConfirming && perluTtd ? noop : onClose}
-      title={MODAL_TITLES[tipe]!}
-      size={perluTtd ? 'md' : 'sm'}
-    >
-      <div className="space-y-4">
-        {tipe === 'close' && closeBlockers.length > 0 && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 space-y-1">
-            <p className="font-semibold">🚫 FKP belum bisa ditutup:</p>
-            <ul className="list-disc list-inside">
-              {closeBlockers.map((w) => <li key={w}>{w}</li>)}
-            </ul>
-          </div>
-        )}
-        {tipe === 'close' && closeWarnings.length > 0 && (
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700 space-y-1">
-            <p className="font-semibold">⚠️ Perhatian sebelum menutup FKP:</p>
-            <ul className="list-disc list-inside">
-              {closeWarnings.map((w) => <li key={w}>{w}</li>)}
-            </ul>
-            <p>FKP tetap bisa ditutup — ini hanya pengingat, bukan larangan.</p>
-          </div>
-        )}
-        <Textarea label="Catatan (opsional)" value={catatan}
-          onChange={(e) => setCatatan(e.target.value)} rows={4} />
-        {perluTtd && <SignaturePicker signer={signer} disabled={isConfirming} />}
-        <ModalFooter onCancel={onClose} onConfirm={confirm}
-          isLoading={isConfirming}
-          disabled={(tipe === 'close' && closeBlockers.length > 0) || (perluTtd && !signer.siap)}
-          confirmLabel={perluTtd ? 'Tanda tangani & Konfirmasi' : 'Konfirmasi'} />
-      </div>
-    </Modal>
+    <>
+      <Modal
+        isOpen
+        onClose={requestClose}
+        title={MODAL_TITLES[tipe]!}
+        size={perluTtd ? 'md' : 'sm'}
+      >
+        <div className="space-y-4">
+          {tipe === 'close' && closeBlockers.length > 0 && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 space-y-1">
+              <p className="font-semibold">🚫 FKP belum bisa ditutup:</p>
+              <ul className="list-disc list-inside">
+                {closeBlockers.map((w) => <li key={w}>{w}</li>)}
+              </ul>
+            </div>
+          )}
+          {tipe === 'close' && closeWarnings.length > 0 && (
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700 space-y-1">
+              <p className="font-semibold">⚠️ Perhatian sebelum menutup FKP:</p>
+              <ul className="list-disc list-inside">
+                {closeWarnings.map((w) => <li key={w}>{w}</li>)}
+              </ul>
+              <p>FKP tetap bisa ditutup — ini hanya pengingat, bukan larangan.</p>
+            </div>
+          )}
+          <Textarea label="Catatan (opsional)" value={catatan}
+            onChange={(e) => setCatatan(e.target.value)} rows={4} />
+          {perluTtd && <SignaturePicker signer={signer} disabled={isConfirming} />}
+          <ModalFooter onCancel={requestClose} onConfirm={confirm}
+            isLoading={isConfirming}
+            disabled={(tipe === 'close' && closeBlockers.length > 0) || (perluTtd && !signer.siap)}
+            confirmLabel={perluTtd ? 'Tanda tangani & Konfirmasi' : 'Konfirmasi'} />
+        </div>
+      </Modal>
+      {discardDialog}
+    </>
   )
 }
 
@@ -204,6 +218,7 @@ type TolakTipe =
 function RequiredNoteDialog({ fkp, tipe, onClose }: Base & { tipe: TolakTipe }) {
   const { runAction, isConfirming } = useFkpRunner({ id: fkp.id, onClose })
   const [catatan, setCatatan] = useState('')
+  const { requestClose, discardDialog } = useDiscardConfirm(!!catatan.trim(), onClose, isConfirming)
   const id = fkp.id
 
   const confirm = () => {
@@ -226,14 +241,17 @@ function RequiredNoteDialog({ fkp, tipe, onClose }: Base & { tipe: TolakTipe }) 
   }
 
   return (
-    <Modal isOpen onClose={onClose} title={MODAL_TITLES[tipe]!} size="sm">
-      <div className="space-y-4">
-        <Textarea label="Alasan (wajib)" required placeholder="Jelaskan alasan..."
-          value={catatan} onChange={(e) => setCatatan(e.target.value)} rows={4} />
-        <ModalFooter onCancel={onClose} onConfirm={confirm}
-          isLoading={isConfirming} confirmLabel="Konfirmasi" confirmClassName="btn-danger" />
-      </div>
-    </Modal>
+    <>
+      <Modal isOpen onClose={requestClose} title={MODAL_TITLES[tipe]!} size="sm">
+        <div className="space-y-4">
+          <Textarea label="Alasan (wajib)" required placeholder="Jelaskan alasan..."
+            value={catatan} onChange={(e) => setCatatan(e.target.value)} rows={4} />
+          <ModalFooter onCancel={requestClose} onConfirm={confirm}
+            isLoading={isConfirming} confirmLabel="Konfirmasi" confirmClassName="btn-danger" />
+        </div>
+      </Modal>
+      {discardDialog}
+    </>
   )
 }
 
