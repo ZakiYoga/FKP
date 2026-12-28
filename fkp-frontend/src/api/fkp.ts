@@ -1,4 +1,5 @@
 import api from '@/lib/axios'
+import type { PenangananFisikPayload } from '@/components/fkp/PenangananFisikFields'
 import type { TtdPayload } from '@/types/signature'
 import type {
   FkpDetail,
@@ -154,7 +155,7 @@ export const fkpApi = {
   // ttd hanya dikirim saat disetujui (menolak: field diabaikan server dan password tidak diverifikasi)
   rsmApproveFinal: (
     id: string,
-    data: { disetujui: boolean; catatan?: string | null },
+    data: { disetujui: boolean; catatan?: string | null; penanganan_fisik?: PenangananFisikPayload },
     ttd?: TtdPayload,
   ) =>
     api.post<FkpDetail>(`/fkp/${id}/rsm-approve-final`, denganTtd(data, ttd)).then((r) => r.data),
@@ -223,6 +224,10 @@ export const fkpApi = {
   // ── Resolusi ───────────────────────────────────────────────────────────
   createResolusi: (id: string, data: ResolusiPayload) =>
     api.post<FkpDetail>(`/fkp/${id}/resolusi`, data).then((r) => r.data),
+
+  // Jalur RSM: Admin HO / RSM mengisi penanganan fisik, sampai sebelum closed.
+  isiPenangananFisik: (id: string, data: PenangananFisikPayload) =>
+    api.patch<FkpDetail>(`/fkp/${id}/penanganan-fisik`, data).then((r) => r.data),
 
   // Resolusi hanya punya dua tipe (tukar_barang, potong_tagihan) dan masing-masing
   // punya pemicu accepted → in_process sendiri (Surat Jalan / invoice), jadi tidak

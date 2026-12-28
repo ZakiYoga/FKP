@@ -477,6 +477,26 @@ class RsmApproveTtdRequest(RsmApproveRequest, TtdKonfirmasiMixin):
     """
     pass
 
+class PenangananFisikInput(BaseModel):
+    """Penanganan fisik, diisi terpisah atau bersamaan dengan approval RSM."""
+    metode_penanganan_fisik: Optional[str] = None
+    detail_penanganan: Optional[str] = Field(default=None, max_length=255)
+    lokasi_pemusnahan: Optional[str] = Field(default=None, max_length=255)
+    tanggal_pemusnahan: Optional[date] = None
+
+    @field_validator("metode_penanganan_fisik")
+    @classmethod
+    def validate_metode(cls, v):
+        from app.models.fkp import MetodePenangananFisik
+        if v is not None and v not in MetodePenangananFisik.ALL:
+            raise ValueError(f"metode_penanganan_fisik harus salah satu dari: {MetodePenangananFisik.ALL}")
+        return v
+
+
+class RsmApproveFinalRequest(RsmApproveTtdRequest):
+    """Khusus rsm-approve-final."""
+    penanganan_fisik: Optional[PenangananFisikInput] = None
+
 
 class DirekturApproveRequest(TtdKonfirmasiMixin):
     disetujui: bool

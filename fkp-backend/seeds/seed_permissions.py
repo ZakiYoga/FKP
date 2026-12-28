@@ -197,6 +197,16 @@ PERMISSION_CATALOG: List[Dict] = [
         "roles": ["admin_ho"],
     },
     {
+        "code": "fkp.penanganan_fisik.manage",
+        "module": "fkp", "action": "penanganan_fisik.manage",
+        "label": "Isi Penanganan Fisik",
+        "deskripsi": (
+            "Mengisi/mengubah penanganan fisik resolusi FKP jalur approval RSM, "
+            "sampai sebelum FKP ditutup."
+        ),
+        "roles": ["admin_ho", "rsm"],
+    },
+    {
         "code": "fkp.surat_jalan.input",
         "module": "fkp", "action": "surat_jalan.input",
         "label": "Input Surat Jalan",

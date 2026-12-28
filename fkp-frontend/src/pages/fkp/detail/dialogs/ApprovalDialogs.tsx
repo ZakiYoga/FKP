@@ -3,6 +3,9 @@ import { Modal } from '@/components/ui/Modal'
 import { Textarea } from '@/components/ui/Textarea'
 import { SignaturePicker } from '@/components/signature/SignaturePicker'
 import { FkpItemReviewForm, type ApsmReviewState, APSM_REVIEW_BLANK } from '@/components/fkp/FkpItemReviewForm'
+import {
+  PenangananFisikFields, dariResolusi, kePayload, penangananValid,
+} from '@/components/fkp/PenangananFisikFields'
 import { useSignatureSigner } from '@/hooks/useSignatureSigner'
 import { useDiscardConfirm } from '@/hooks/useDiscardConfirm'
 import { useSuratJalanList } from '@/hooks/useWarehouse'
@@ -80,7 +83,7 @@ function ApsmReviewDialog({ fkp, products, onClose }: Base & { products: Product
         catatan_apsm: r.catatan_apsm || null,
         persentase_disetujui_apsm: r.persentase_disetujui_apsm ? Number(r.persentase_disetujui_apsm) : null,
       }
-    }) ?? null,
+    }),
   }, ttd))
 
   return (
@@ -148,7 +151,17 @@ function NoteDialog({ fkp, flags, tipe, onClose }: Base & { flags: FkpFlags; tip
   const signer = useFkpSigner(fkp, tipe)
   const { runAction, runSigned, isConfirming } = useFkpRunner({ id: fkp.id, onClose, signer })
   const [catatan, setCatatan] = useState('')
-  const { requestClose, discardDialog } = useDiscardConfirm(!!catatan.trim(), onClose, isConfirming)
+
+  // Approval final RSM: penanganan fisik boleh diisi sekalian (prefill dari resolusi).
+  const isRsmFinal = tipe === 'rsm_final_ok'
+  const [fisikAwal] = useState(() => dariResolusi(fkp.resolution))
+  const [fisik, setFisik] = useState(fisikAwal)
+  const fisikBerubah = JSON.stringify(fisik) !== JSON.stringify(fisikAwal)
+  const fisikBelumValid = isRsmFinal && !penangananValid(fisik)
+
+  const { requestClose, discardDialog } = useDiscardConfirm(
+    !!catatan.trim() || fisikBerubah, onClose, isConfirming,
+  )
   // Daftar SJ hanya relevan untuk peringatan Tutup FKP
   const { data: suratJalanList = [] } = useSuratJalanList(tipe === 'close' ? fkp.id : undefined)
   const { closeWarnings, closeBlockers } = hitungCloseInfo(fkp, flags, suratJalanList)
@@ -160,7 +173,11 @@ function NoteDialog({ fkp, flags, tipe, onClose }: Base & { flags: FkpFlags; tip
         return runAction(() => fkpApi.rsmApproveInvestigasi(id, { disetujui: true, catatan: catatan || null }))
       case 'rsm_final_ok':
         if (!flags.hasResolusi) { toast.error('Resolusi belum dibuat Admin HO.'); return }
-        return runSigned((ttd) => fkpApi.rsmApproveFinal(id, { disetujui: true, catatan: catatan || null }, ttd))
+        return runSigned((ttd) => fkpApi.rsmApproveFinal(id, {
+          disetujui: true,
+          catatan: catatan || null,
+          penanganan_fisik: kePayload(fisik),
+        }, ttd))
       case 'rsm_resolusi_ok':
         return runSigned((ttd) => fkpApi.rsmApproveResolusi(id, { disetujui: true, catatan: catatan || null }, ttd))
       case 'direktur_ok':
@@ -178,7 +195,7 @@ function NoteDialog({ fkp, flags, tipe, onClose }: Base & { flags: FkpFlags; tip
         title={MODAL_TITLES[tipe]!}
         size={perluTtd ? 'md' : 'sm'}
       >
-        <div className="space-y-4">
+        <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
           {tipe === 'close' && closeBlockers.length > 0 && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 space-y-1">
               <p className="font-semibold">🚫 FKP belum bisa ditutup:</p>
@@ -196,12 +213,19 @@ function NoteDialog({ fkp, flags, tipe, onClose }: Base & { flags: FkpFlags; tip
               <p>FKP tetap bisa ditutup — ini hanya pengingat, bukan larangan.</p>
             </div>
           )}
+          {isRsmFinal && (
+            <PenangananFisikFields value={fisik} onChange={setFisik} disabled={isConfirming} required />
+          )}
           <Textarea label="Catatan (opsional)" value={catatan}
             onChange={(e) => setCatatan(e.target.value)} rows={4} />
           {perluTtd && <SignaturePicker signer={signer} disabled={isConfirming} />}
           <ModalFooter onCancel={requestClose} onConfirm={confirm}
             isLoading={isConfirming}
-            disabled={(tipe === 'close' && closeBlockers.length > 0) || (perluTtd && !signer.siap)}
+            disabled={
+              (tipe === 'close' && closeBlockers.length > 0)
+              || (perluTtd && !signer.siap)
+              || fisikBelumValid
+            }
             confirmLabel={perluTtd ? 'Tanda tangani & Konfirmasi' : 'Konfirmasi'} />
         </div>
       </Modal>

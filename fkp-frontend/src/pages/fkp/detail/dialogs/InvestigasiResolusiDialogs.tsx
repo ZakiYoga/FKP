@@ -17,6 +17,9 @@ import {
   type DialogGroupProps, type FkpFlags, type Product, type QcItemResult,
 } from '../fkpDetailRules'
 import { ModalFooter } from './dialogShared'
+import {
+  PenangananFisikFields, METODE_PENANGANAN_OPTIONS, dariResolusi, kePayload, penangananValid,
+} from '@/components/fkp/PenangananFisikFields'
 
 type Base = { fkp: FkpDetail; onClose: () => void }
 
@@ -118,7 +121,7 @@ function QcDialog({ fkp, products, tipe, onClose }: Base & {
 // ── Buat / Edit Resolusi (juga dipakai mengisi qty disetujui di 'accepted') ──
 function ResolusiDialog({ fkp, flags, products, onClose }: Base & { flags: FkpFlags; products: Product[] }) {
   const { runAction, isConfirming } = useFkpRunner({ id: fkp.id, onClose })
-  const { tipeResolusiAktif, qtyTerkunci, itemsDiterima, hasResolusi } = flags
+  const { tipeResolusiAktif, qtyTerkunci, itemsDiterima, hasResolusi, jalurRsm } = flags
   // Di status 'accepted' (tukar_barang) dialog ini mengisi qty disetujui, bukan resolusi.
   const modeQty = fkp.status === 'accepted' && tipeResolusiAktif === 'tukar_barang'
 
@@ -150,10 +153,6 @@ function ResolusiDialog({ fkp, flags, products, onClose }: Base & { flags: FkpFl
         toast.error('Qty disetujui sudah dikunci — FKP sudah diteruskan ke Warehouse.')
         return
       }
-      if (!resolusiForm.metode_penanganan_fisik) {
-        toast.error('Metode penanganan fisik wajib dipilih.')
-        return
-      }
       if (itemsDiterima.length === 0) { toast.error('Tidak ada item berstatus diterima.'); return }
       for (const item of itemsDiterima) {
         const qtyInput = Number(itemQtyDisetujui[item.id] ?? item.qty)
@@ -173,7 +172,7 @@ function ResolusiDialog({ fkp, flags, products, onClose }: Base & { flags: FkpFl
         })),
       }))
     }
-    if (!resolusiForm.metode_penanganan_fisik) {
+    if (!jalurRsm && !resolusiForm.metode_penanganan_fisik) {
       toast.error('Metode penanganan fisik wajib dipilih.')
       return
     }
@@ -188,7 +187,7 @@ function ResolusiDialog({ fkp, flags, products, onClose }: Base & { flags: FkpFl
     }
     return runAction(() => fkpApi.createResolusi(fkp.id, {
       tipe_resolusi: tipeResolusi,
-      metode_penanganan_fisik: resolusiForm.metode_penanganan_fisik,
+      metode_penanganan_fisik: resolusiForm.metode_penanganan_fisik || null,
       detail_penanganan: resolusiForm.detail_penanganan || null,
       lokasi_pemusnahan: resolusiForm.lokasi_pemusnahan || null,
       tanggal_pemusnahan: resolusiForm.tanggal_pemusnahan || null,
@@ -261,15 +260,17 @@ function ResolusiDialog({ fkp, flags, products, onClose }: Base & { flags: FkpFl
             // ── Fase 1: tipe_resolusi + metode_penanganan_fisik ──
             <>
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700">
-                Isi <strong>metode penanganan fisik</strong> dan <strong>tipe resolusi</strong>. Keduanya bisa berbeda.
+                {jalurRsm
+                  ? 'Tipe resolusi wajib. Penanganan fisik boleh diisi nanti oleh Admin HO atau RSM.'
+                  : 'Isi metode penanganan fisik dan tipe resolusi. Keduanya bisa berbeda.'}
               </div>
-              <Select label="Metode Penanganan Fisik Barang" required
+              <Select label="Metode Penanganan Fisik Barang" required={!jalurRsm}
                 value={resolusiForm.metode_penanganan_fisik}
                 onChange={(e) => setResolusiForm(p => ({ ...p, metode_penanganan_fisik: e.target.value as MetodePenangananFisik }))}>
-                <option value="">— Pilih metode —</option>
-                <option value="dimusnahkan">Dimusnahkan</option>
-                <option value="dijual_pakan_ternak">Dijual sebagai pakan ternak</option>
-                <option value="dikirim_ke_ho">Dikirim kembali ke Head Office</option>
+                <option value="">{jalurRsm ? 'Belum ditentukan' : '— Pilih metode —'}</option>
+                {METODE_PENANGANAN_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
               </Select>
               {resolusiForm.metode_penanganan_fisik === 'dimusnahkan' && (
                 <>
@@ -351,6 +352,34 @@ function RequestResolusiApprovalDialog({ fkp, onClose }: Base) {
   )
 }
 
+// ── Isi penanganan fisik terpisah (jalur RSM) ────────────────────────────────
+function PenangananFisikDialog({ fkp, onClose }: Base) {
+  const { runAction, isConfirming } = useFkpRunner({ id: fkp.id, onClose })
+  const [awal] = useState(() => dariResolusi(fkp.resolution))
+  const [fisik, setFisik] = useState(awal)
+  const dirty = JSON.stringify(fisik) !== JSON.stringify(awal)
+  const { requestClose, discardDialog } = useDiscardConfirm(dirty, onClose, isConfirming)
+
+  const confirm = () => {
+    const payload = kePayload(fisik)
+    if (!payload) { toast.error('Pilih metode penanganan fisik.'); return }
+    return runAction(() => fkpApi.isiPenangananFisik(fkp.id, payload))
+  }
+
+  return (
+    <>
+      <Modal isOpen onClose={requestClose} title="Penanganan Fisik" size="md">
+        <div className="space-y-4">
+          <PenangananFisikFields value={fisik} onChange={setFisik} disabled={isConfirming} />
+          <ModalFooter onCancel={requestClose} onConfirm={confirm} isLoading={isConfirming}
+            disabled={!fisik.metode || !penangananValid(fisik)} confirmLabel="Simpan" />
+        </div>
+      </Modal>
+      {discardDialog}
+    </>
+  )
+}
+
 // ── Router kelompok ──────────────────────────────────────────────────────────
 export function InvestigasiResolusiDialogs({ fkp, modal, onClose, flags, products }: DialogGroupProps) {
   switch (modal) {
@@ -359,6 +388,8 @@ export function InvestigasiResolusiDialogs({ fkp, modal, onClose, flags, product
       return <QcDialog key={modal} fkp={fkp} products={products} tipe={modal} onClose={onClose} />
     case 'buat_resolusi':
       return <ResolusiDialog fkp={fkp} flags={flags} products={products} onClose={onClose} />
+    case 'isi_penanganan_fisik':
+      return <PenangananFisikDialog fkp={fkp} onClose={onClose} />
     case 'request_resolusi_approval':
       return <RequestResolusiApprovalDialog fkp={fkp} onClose={onClose} />
     default:

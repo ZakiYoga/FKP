@@ -61,6 +61,15 @@ SATU aturan, satu sumber angka:
   - Yang TIDAK mempengaruhi jalur/Direktur: qty_disetujui (acc Admin HO),
     tipe_resolusi, dan persentase persetujuan (APSM/QC/kompensasi).
 
+── PENANGANAN FISIK (jalur approval RSM) ──────────────────────────────────
+metode_penanganan_fisik OPSIONAL saat resolusi dibuat. Bisa diisi:
+  - Admin HO lewat buat_resolusi() (apsm_reviewed atau accepted),
+  - RSM bersamaan dengan approval lewat rsm_approve_final(),
+  - Admin HO / RSM lewat isi_penanganan_fisik() (permission
+    fkp.penanganan_fisik.manage) sampai sebelum closed.
+Wajib sudah terisi sebelum close_fkp(). Jalur approval Direktur belum berubah:
+tetap wajib saat resolusi dibuat.
+
 ── RBAC dinamis ───────────────────────────────────────────────────────────
 Permission per role TIDAK hardcode sebagai dict Python di sini.
 Dua lapis akses, jangan dicampur:
@@ -181,6 +190,21 @@ TIPE_FOTO_BUKTI_PENGAJUAN = (
 # Status di mana QC boleh mengisi catatan investigasi paralel (jalur approval RSM).
 # Whitelist, bukan blacklist: status baru di masa depan tidak otomatis lolos.
 STATUS_QC_PARALEL = (
+    FkpStatus.RSM_APPROVAL_FINAL,
+    FkpStatus.ACCEPTED,
+    FkpStatus.IN_PROCESS,
+)
+
+
+# Field penanganan fisik di FkpResolution (boleh diisi terpisah dari resolusi)
+FIELD_PENANGANAN_FISIK = {
+    "metode_penanganan_fisik", "detail_penanganan",
+    "lokasi_pemusnahan", "tanggal_pemusnahan",
+}
+
+# Jalur approval RSM: status di mana penanganan fisik boleh diisi/diubah.
+STATUS_ISI_PENANGANAN_FISIK = (
+    FkpStatus.APSM_REVIEWED,
     FkpStatus.RSM_APPROVAL_FINAL,
     FkpStatus.ACCEPTED,
     FkpStatus.IN_PROCESS,
@@ -531,6 +555,35 @@ async def _hitung_total_qty_jalur(fkp_id, db) -> int:
         )
     )
     return int(r.scalar() or 0)
+
+
+async def _adalah_jalur_rsm(fkp, db) -> bool:
+    """Jalur tersimpan; fallback hitung qty untuk FKP lama yang jalurnya kosong."""
+    if fkp.jalur:
+        return fkp.jalur == JalurFkp.APPROVAL_RSM
+    return await _hitung_total_qty_jalur(fkp.id, db) <= BATAS_QTY_DIREKTUR
+
+
+def _wajib_lokasi_bila_dimusnahkan(metode, lokasi) -> None:
+    if metode == MetodePenangananFisik.DIMUSNAHKAN and not (lokasi or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="lokasi_pemusnahan wajib diisi jika metode_penanganan_fisik = 'dimusnahkan'.",
+        )
+
+
+def _terapkan_penanganan_fisik(resolusi, data) -> bool:
+    """Salin field penanganan fisik yang terisi ke resolusi. False bila tidak ada."""
+    perubahan = data.model_dump(exclude_none=True, include=FIELD_PENANGANAN_FISIK)
+    if not perubahan:
+        return False
+    _wajib_lokasi_bila_dimusnahkan(
+        perubahan.get("metode_penanganan_fisik") or resolusi.metode_penanganan_fisik,
+        perubahan.get("lokasi_pemusnahan") or resolusi.lokasi_pemusnahan,
+    )
+    for k, v in perubahan.items():
+        setattr(resolusi, k, v)
+    return True
 
 
 async def buat_dokumen(fkp_id: uuid.UUID, data, user, kode_role: str, db):
@@ -1704,6 +1757,9 @@ async def rsm_approve_final(fkp_id, data: RsmApproveRequest, user, kode_role, db
 
     Ttd slot RSM dibuat HANYA saat disetujui (bukan saat menolak) bila `ttd` diberikan.
 
+    data.penanganan_fisik (opsional): RSM boleh mengisi penanganan fisik
+    bersamaan dengan approval. Diabaikan saat menolak.
+
     Permission "fkp.rsm_approve_final" diberikan lewat permission_code di
     _validate_transition(), karena status tujuan ACCEPTED/REJECTED dipakai
     aksi lain; expected_status=RSM_APPROVAL_FINAL mencegah aksi dipanggil di
@@ -1719,13 +1775,23 @@ async def rsm_approve_final(fkp_id, data: RsmApproveRequest, user, kode_role, db
 
     if data.disetujui:
         r = await db.execute(select(FkpResolution).where(FkpResolution.fkp_id == fkp_id))
-        if not r.scalar_one_or_none():
+        resolusi = r.scalar_one_or_none()
+        if not resolusi:
             raise HTTPException(
                 status_code=400,
                 detail=(
                     "Resolusi belum dibuat. Admin HO wajib membuat resolusi "
                     "sebelum meneruskan FKP ke RSM."
                 ),
+            )
+        penanganan = getattr(data, "penanganan_fisik", None)
+        if penanganan and _terapkan_penanganan_fisik(resolusi, penanganan):
+            db.add(resolusi)
+            
+        if not resolusi.metode_penanganan_fisik:
+            raise HTTPException(
+                status_code=400,
+                detail="Penanganan fisik wajib ditentukan sebelum FKP disetujui.",
             )
 
     lama = fkp.status
@@ -1742,6 +1808,37 @@ async def rsm_approve_final(fkp_id, data: RsmApproveRequest, user, kode_role, db
     if data.disetujui:
         await ttd_svc.tanda_tangani_slot(db, fkp, SlotTtd.RSM, user, ttd, kode_role=kode_role)
     await kirim_notifikasi_transisi(db, fkp, lama, new_status, user)
+    await db.commit()
+    return await _load_fkp_detail(fkp.id, db)
+
+
+async def isi_penanganan_fisik(fkp_id, data: "PenangananFisikInput", user, kode_role, db):
+    """
+    Jalur approval RSM: Admin HO / RSM mengisi atau mengubah penanganan fisik,
+    terpisah dari form resolusi. Tidak mengubah status dan tidak menyentuh
+    tipe_resolusi.
+    """
+    await require_permission(kode_role, "fkp.penanganan_fisik.manage", db)
+
+    fkp = await _get_or_404(fkp_id, db, for_update=True)
+    if not await _adalah_jalur_rsm(fkp, db):
+        raise HTTPException(400, "Pengisian terpisah ini baru berlaku untuk jalur approval RSM.")
+    if fkp.status not in STATUS_ISI_PENANGANAN_FISIK:
+        raise HTTPException(400, f"Penanganan fisik tidak bisa diisi pada status '{fkp.status}'.")
+
+    r = await db.execute(select(FkpResolution).where(FkpResolution.fkp_id == fkp_id))
+    resolusi = r.scalar_one_or_none()
+    if not resolusi:
+        raise HTTPException(400, "Resolusi belum dibuat untuk FKP ini.")
+
+    if not _terapkan_penanganan_fisik(resolusi, data):
+        raise HTTPException(400, "Tidak ada data penanganan fisik yang dikirim.")
+
+    db.add(resolusi)
+    fkp.updated_at = datetime.now(timezone.utc)
+    db.add(fkp)
+    await _log(db, fkp.id, fkp.status, fkp.status, user.id,
+               f"Penanganan fisik diperbarui: {resolusi.metode_penanganan_fisik or '-'}")
     await db.commit()
     return await _load_fkp_detail(fkp.id, db)
 
@@ -2189,7 +2286,7 @@ async def close_fkp(fkp_id, catatan, user, kode_role, db):
          approval RSM harus punya catatan_qc atau persentase_disetujui_qc dari
          QC paralel.
       3. Hasil uji seluruh item sudah terisi (nama_item_tanpa_hasil_uji()).
-      4. Resolusi sudah ada.
+      4. Resolusi sudah ada, dan penanganan fisik sudah diisi.
       5. potong_tagihan: pembayaran cashback sudah dikonfirmasi Finance
          (proses_finance()).
       6. tukar_barang: surat jalan sudah berstatus 'delivered'.
@@ -2237,6 +2334,12 @@ async def close_fkp(fkp_id, catatan, user, kode_role, db):
     if not resolusi:
         raise HTTPException(400, "Resolusi belum dibuat untuk FKP ini.")
 
+    if not resolusi.metode_penanganan_fisik:
+        raise HTTPException(
+            400,
+            "FKP tidak bisa ditutup — penanganan fisik belum diisi (Admin HO atau RSM).",
+        )
+
     if resolusi.tipe_resolusi == TipeResolusi.POTONG_TAGIHAN and not resolusi.diproses_finance:
         raise HTTPException(
             400,
@@ -2269,6 +2372,21 @@ async def close_fkp(fkp_id, catatan, user, kode_role, db):
                     f"FKP tidak bisa ditutup — dokumen BA bertipe "
                     f"'{tipe_ba}' yang sudah ditandatangani belum diupload."
                 ),
+            )
+    
+    if resolusi.metode_penanganan_fisik in (
+        MetodePenangananFisik.DIJUAL_PAKAN_TERNAK,
+        MetodePenangananFisik.DIJUAL_LIMBAH,
+    ):
+        r_invoice = await db.execute(
+            select(FkpAttachment.id).where(
+                FkpAttachment.fkp_id == fkp_id,
+                FkpAttachment.tipe_dokumen == TipeDokumen.INVOICE_PENJUALAN,
+            )
+        )
+        if r_invoice.first() is None:
+            raise HTTPException(
+                400, "FKP tidak bisa ditutup — invoice penjualan belum diupload."
             )
 
     await _validate_transition(fkp, FkpStatus.CLOSED, kode_role, db)
@@ -2304,7 +2422,8 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
         'rsm_approval_final')
       - jalur approval Direktur: status 'investigated' &
         'rsm_approval_resolusi'
-      Wajib saat membuat: tipe_resolusi + metode_penanganan_fisik
+      Wajib saat membuat: tipe_resolusi; metode_penanganan_fisik hanya wajib
+             di jalur approval Direktur (jalur RSM opsional)
       Boleh: lokasi_pemusnahan (wajib bila dimusnahkan), tanggal_pemusnahan,
              detail_penanganan, persentase_kompensasi_disetujui (wajib untuk
              potong_tagihan), keterangan
@@ -2319,7 +2438,8 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
     FASE 2 — status 'accepted' DENGAN resolusi:
       Wajib: detail eksekusi sesuai tipe (potong_tagihan: nama_bank,
              nomor_rekening, atas_nama)
-      TIDAK boleh ubah: tipe_resolusi, metode_penanganan_fisik
+      TIDAK boleh ubah: tipe_resolusi; metode_penanganan_fisik hanya boleh
+             diisi/diubah di jalur approval RSM
       item_qty_disetujui masih boleh dikoreksi (tukar_barang) selama belum
       diteruskan ke Warehouse (lihat guard di bawah).
 
@@ -2406,6 +2526,10 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
             ),
         )
 
+    jalur_rsm = await _adalah_jalur_rsm(fkp, db)
+    if jalur_rsm and fkp.status == FkpStatus.ACCEPTED:
+        field_diizinkan = field_diizinkan | FIELD_PENANGANAN_FISIK
+
     # ── Filter: buang field di luar yang diizinkan ────────────────────────
     # exclude item_qty_disetujui karena diproses terpisah, bukan masuk ke resolusi
     semua_data = data.model_dump(exclude_none=True, exclude={"item_qty_disetujui"})
@@ -2422,13 +2546,11 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
         if not is_edit:
             if "tipe_resolusi" not in data_tersaring:
                 raise HTTPException(status_code=400, detail="tipe_resolusi wajib diisi.")
-            if "metode_penanganan_fisik" not in data_tersaring:
+            if not jalur_rsm and "metode_penanganan_fisik" not in data_tersaring:
                 raise HTTPException(status_code=400, detail="metode_penanganan_fisik wajib diisi.")
 
         tipe_efektif = data_tersaring.get("tipe_resolusi") or \
                        getattr(resolusi_existing, "tipe_resolusi", None)
-        metode_efektif = data_tersaring.get("metode_penanganan_fisik") or \
-                         getattr(resolusi_existing, "metode_penanganan_fisik", None)
 
         if tipe_efektif == TipeResolusi.POTONG_TAGIHAN:
             persen_baru = data_tersaring.get("persentase_kompensasi_disetujui")
@@ -2437,15 +2559,6 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
                 raise HTTPException(
                     status_code=400,
                     detail="persentase_kompensasi_disetujui wajib diisi untuk resolusi potong_tagihan."
-                )
-
-        if metode_efektif == MetodePenangananFisik.DIMUSNAHKAN:
-            lokasi_baru = data_tersaring.get("lokasi_pemusnahan")
-            lokasi_existing = getattr(resolusi_existing, "lokasi_pemusnahan", None)
-            if not (lokasi_baru or lokasi_existing):
-                raise HTTPException(
-                    status_code=400,
-                    detail="lokasi_pemusnahan wajib diisi jika metode_penanganan_fisik = 'dimusnahkan'."
                 )
 
         await _validasi_konsistensi_rekomendasi(fkp_id, tipe_efektif, db)
@@ -2487,6 +2600,15 @@ async def buat_resolusi(fkp_id, data, user, kode_role, db):
                 fkp_id, data.item_qty_disetujui, db,
                 sudah_approval_final=(fkp.status == FkpStatus.ACCEPTED)
             )
+
+    # ── Lokasi wajib bila dimusnahkan (berlaku untuk kedua fase) ──────────
+    if data_tersaring.keys() & FIELD_PENANGANAN_FISIK:
+        _wajib_lokasi_bila_dimusnahkan(
+            data_tersaring.get("metode_penanganan_fisik")
+            or getattr(resolusi_existing, "metode_penanganan_fisik", None),
+            data_tersaring.get("lokasi_pemusnahan")
+            or getattr(resolusi_existing, "lokasi_pemusnahan", None),
+        )
 
     # ── Simpan resolusi ke DB ─────────────────────────────────────────────
     FIELDS_FKP_COMPLAINT = {"nomor_surat_jalan"}

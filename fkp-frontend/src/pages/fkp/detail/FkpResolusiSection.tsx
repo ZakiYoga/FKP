@@ -47,7 +47,7 @@ export function FkpResolusiSection({
   const qc = useQueryClient()
   const { runAction, isConfirming } = useFkpRunner({ id: fkp.id })
   const { data: suratJalanList = [] } = useSuratJalanList(fkp.id)
-  const { tipeResolusiAktif, resolusiTerkunci, canEditResolusi, bisaKelolaSj, bisaBuatSj } = flags
+  const { tipeResolusiAktif, resolusiTerkunci, canEditResolusi, bisaKelolaSj, bisaBuatSj, canIsiPenangananFisik } = flags
   const res = fkp.resolution
 
   return (
@@ -66,19 +66,26 @@ export function FkpResolusiSection({
                   </span>
                 )}
               </h2>
-              {canEditResolusi && (
+              <div className="flex gap-2">
+                {canIsiPenangananFisik && (
+                  <button onClick={() => onOpen('isi_penanganan_fisik')} className="btn-outline btn-sm">
+                    {res.metode_penanganan_fisik ? 'Ubah' : 'Isi'} Penanganan Fisik
+                  </button>
+                )}
+                {canEditResolusi && (
                 <button onClick={() => onOpen('buat_resolusi')} className="btn-outline btn-sm flex items-center gap-1.5">
                   <Edit2 className="w-3.5 h-3.5" /> Edit Resolusi
                 </button>
               )}
+              </div>
             </div>
           </div>
           <div className="card-body">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
               <InfoRow label="Tipe Kompensasi" value={TIPE_RESOLUSI_LABEL[res.tipe_resolusi] ?? res.tipe_resolusi} />
-              {res.metode_penanganan_fisik && (
-                <InfoRow label="Penanganan Fisik" value={METODE_PENANGANAN_LABEL[res.metode_penanganan_fisik] ?? res.metode_penanganan_fisik} />
-              )}
+              <InfoRow label="Penanganan Fisik" value={res.metode_penanganan_fisik
+                ? METODE_PENANGANAN_LABEL[res.metode_penanganan_fisik] ?? res.metode_penanganan_fisik
+                : 'Belum ditentukan'} />
               {res.detail_penanganan && <InfoRow label="Detail Penanganan" value={res.detail_penanganan} />}
               {res.persentase_kompensasi_disetujui != null && (
                 <InfoRow label="Persentase Kompensasi" value={`${res.persentase_kompensasi_disetujui}%`} />

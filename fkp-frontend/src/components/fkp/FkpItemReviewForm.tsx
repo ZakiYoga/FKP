@@ -17,26 +17,26 @@ const persentaseField = z
     ).default("0")
 
 export const apsmReviewSchema = z.object({
-    rekomendasi_penanganan_apsm:  z.string().min(1, 'Penanganan fisik wajib dipilih'),
-    rekomendasi_kompensasi_apsm:  z.string().min(1, 'Kompensasi wajib dipilih'),
-    catatan_apsm:                 z.string().optional(),
-    persentase_disetujui_apsm:    persentaseField,
+    rekomendasi_penanganan_apsm: z.string().min(1, 'Penanganan fisik wajib dipilih'),
+    rekomendasi_kompensasi_apsm: z.string().min(1, 'Kompensasi wajib dipilih'),
+    catatan_apsm: z.string().optional(),
+    persentase_disetujui_apsm: persentaseField,
 })
 
 // ── Tipe state (dari schema, bukan definisi manual) ───────────────────────────
 
-export type ApsmReviewState    = z.infer<typeof apsmReviewSchema>
+export type ApsmReviewState = z.infer<typeof apsmReviewSchema>
 
 export const APSM_REVIEW_BLANK: ApsmReviewState = {
-    rekomendasi_penanganan_apsm:  '',
-    rekomendasi_kompensasi_apsm:  '',
-    catatan_apsm:                 '',
-    persentase_disetujui_apsm:    '',
+    rekomendasi_penanganan_apsm: '',
+    rekomendasi_kompensasi_apsm: '',
+    catatan_apsm: '',
+    persentase_disetujui_apsm: '',
 }
 
 // ── Tipe errors per state ─────────────────────────────────────────────────────
 
-export type ApsmReviewErrors    = Partial<Record<keyof ApsmReviewState,    string>>
+export type ApsmReviewErrors = Partial<Record<keyof ApsmReviewState, string>>
 
 // ── Helper: parse dan kembalikan errors (gunakan di parent saat submit) ────────
 //
@@ -71,7 +71,7 @@ export function FkpItemReviewForm(props: Props) {
     const { item, products, value, onChange, errors = {} } = props
     const [expanded, setExpanded] = useState(true)
 
-    const produk     = products.find((p) => p.id === item.product_id)
+    const produk = products.find((p) => p.id === item.product_id)
     const namaProduk = produk?.nama_produk ?? 'Produk'
 
     // Akses error sebagai Record biasa agar tidak perlu casting berulang
@@ -79,10 +79,10 @@ export function FkpItemReviewForm(props: Props) {
 
     // ── Key helpers (apsm-only) ────────────────────────────────────────────
     const keys = {
-        penanganan: 'rekomendasi_penanganan_apsm'  as const,
-        kompensasi: 'rekomendasi_kompensasi_apsm'  as const,
-        catatan:    'catatan_apsm'                 as const,
-        persen:     'persentase_disetujui_apsm'    as const,
+        penanganan: 'rekomendasi_penanganan_apsm' as const,
+        kompensasi: 'rekomendasi_kompensasi_apsm' as const,
+        catatan: 'catatan_apsm' as const,
+        persen: 'persentase_disetujui_apsm' as const,
     }
 
     const val = value as Record<string, string>
@@ -149,6 +149,7 @@ export function FkpItemReviewForm(props: Props) {
                         <option value="">— Pilih penanganan —</option>
                         <option value="musnahkan">Dimusnahkan</option>
                         <option value="jual_pakan_ternak">Dijual sebagai pakan ternak</option>
+                        <option value="jual_limbah">Dijual ke limbah</option>
                         <option value="kirim_ke_ho">Dikirim kembali ke HO</option>
                     </Select>
 

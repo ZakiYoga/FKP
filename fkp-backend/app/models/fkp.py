@@ -167,17 +167,19 @@ class RekomendasiTipe:
     """
     MUSNAHKAN         = "musnahkan"
     JUAL_PAKAN_TERNAK = "jual_pakan_ternak"
+    JUAL_LIMBAH       = "jual_limbah"
     KIRIM_KE_HO       = "kirim_ke_ho"
     GANTI_BARANG      = "ganti_barang"
     POTONG_TAGIHAN    = "potong_tagihan"
 
-    PENANGANAN = [MUSNAHKAN, JUAL_PAKAN_TERNAK, KIRIM_KE_HO]
+    PENANGANAN = [MUSNAHKAN, JUAL_PAKAN_TERNAK, JUAL_LIMBAH, KIRIM_KE_HO]
     KOMPENSASI = [GANTI_BARANG, POTONG_TAGIHAN]
     ALL = PENANGANAN + KOMPENSASI
 
     LABELS = {
         MUSNAHKAN:            "Dimusnahkan",
         JUAL_PAKAN_TERNAK:    "Dijual sebagai pakan ternak",
+        JUAL_LIMBAH:          "Dijual ke limbah",
         KIRIM_KE_HO:          "Dikirim kembali ke HO",
         GANTI_BARANG:         "Ganti barang baru",
         POTONG_TAGIHAN:       "Potong tagihan (cashback)",
@@ -243,14 +245,18 @@ class MetodePenangananFisik:
     """
     DIMUSNAHKAN          = "dimusnahkan"         # dibakar, dikubur, insinerator
     DIJUAL_PAKAN_TERNAK  = "dijual_pakan_ternak"
+    DIJUAL_LIMBAH        = "dijual_limbah"
     DIKIRIM_KE_HO        = "dikirim_ke_ho"
+    LAINNYA              = "lainnya"
 
-    ALL = [DIMUSNAHKAN, DIJUAL_PAKAN_TERNAK, DIKIRIM_KE_HO]
+    ALL = [DIMUSNAHKAN, DIJUAL_PAKAN_TERNAK, DIJUAL_LIMBAH, DIKIRIM_KE_HO, LAINNYA]
 
     LABELS = {
         DIMUSNAHKAN:          "Dimusnahkan (dibakar/dikubur)",
         DIJUAL_PAKAN_TERNAK:  "Dijual sebagai pakan ternak",
+        DIJUAL_LIMBAH:        "Dijual ke limbah",
         DIKIRIM_KE_HO:        "Dikirim kembali ke Head Office",
+        LAINNYA:              "Lainnya",
     }
 
 class TipeDokumen:
@@ -267,14 +273,17 @@ class TipeDokumen:
       SAMPLE      → dokumen terkait modul Sample Shipment
       LAINNYA     → catch-all
     """
+    
     # ── Keluhan & Investigasi ─────────────────────────────
     FOTO_KELUHAN        = "foto_keluhan"         # foto produk bermasalah saat pengajuan
     FOTO_SAMPLE         = "foto_sample"          # foto sample yang dikirim ke QC
     FOTO_INVESTIGASI    = "foto_investigasi"     # foto hasil investigasi QC
     FOTO_EXPIRED        = "foto_expired"         # foto produk yang sudah kadaluarsa
     FOTO_KODE_PRODUKSI  = "foto_kode_produksi"   # foto kode produksi / BTN
-    
  
+    # ── Resolusi — penjualan (pakan ternak / limbah) ──────
+    INVOICE_PENJUALAN = "invoice_penjualan"  # wajib sebelum close_fkp()
+    
     # ── Resolusi — tukar barang ───────────────────────────
     SURAT_JALAN             = "surat_jalan"          # surat jalan pengiriman barang pengganti
     FOTO_SERAH_TERIMA       = "foto_serah_terima"    # foto serah terima barang
@@ -312,7 +321,7 @@ class TipeDokumen:
     ALL = [
         FOTO_KELUHAN, FOTO_SAMPLE, FOTO_INVESTIGASI, FOTO_EXPIRED, FOTO_KODE_PRODUKSI,
         SURAT_JALAN, FOTO_SERAH_TERIMA, BERITA_ACARA_PENUKARAN,
-        INVOICE_TERPOTONG, BUKTI_TRANSFER, NOTA_RETUR,
+        INVOICE_TERPOTONG, BUKTI_TRANSFER, NOTA_RETUR, INVOICE_PENJUALAN,
         FOTO_PEMUSNAHAN, BERITA_ACARA_PEMUSNAHAN, BERITA_ACARA_PEMUSNAHAN_TUKAR_BARANG,
         TANDA_TERIMA_SAMPLE, FOTO_KONDISI_MASUK, HASIL_PEMERIKSAAN_QC,
         BA_PEMERIKSAAN, SURAT_PERNYATAAN, DOKUMEN_LAINNYA,

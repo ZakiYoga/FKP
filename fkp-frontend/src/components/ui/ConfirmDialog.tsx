@@ -20,6 +20,8 @@ interface ConfirmDialogProps {
   confirmLabel?: string
   variant?: Variant
   icon?: boolean
+  cancelLabel?: string
+  className?: string
 }
 
 const VARIANTS: Record<
@@ -73,15 +75,17 @@ export function ConfirmDialog({
   confirmLabel = 'Ya, Lanjutkan',
   variant = 'danger',
   icon = true,
+  cancelLabel = 'Batal',
+  className,
 }: ConfirmDialogProps) {
   const v = VARIANTS[variant]
   const Icon = icon ? v.icon : null
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="sm" title={title} hideHeader>
-        {/* Icon dan informasi */}
-        <div className="flex flex-col items-center justify-center gap-y-2 my-4">
-          {Icon && (
+      {/* Icon dan informasi */}
+      <div className="flex flex-col items-center justify-center gap-y-2 my-4">
+        {Icon && (
           <div
             className={`
                 flex h-16 w-16 shrink-0 items-center justify-center
@@ -89,49 +93,49 @@ export function ConfirmDialog({
                 ${v.iconBg}
               `}
           >
-            {/* <Icon className={`h-8 w-8 ${v.iconColor}`} /> */}
-            <Check className='h-8 w-8' />
+            <Icon className={`h-8 w-8 ${v.iconColor}`} />
+            {/* <Check className='h-8 w-8' /> */}
           </div>
-          )}
+        )}
 
-          {title && (
-            <h3 className="text-base font-semibold text-gray-900 dark:text-gray-50 text-center">
-              {title}
-            </h3>
-          )}
+        {title && (
+          <h3 className="text-base font-semibold text-gray-900 dark:text-gray-50 text-center">
+            {title}
+          </h3>
+        )}
 
-          <p className="text-sm leading-relaxed text-center text-gray-600 dark:text-gray-400">
-            {message}
-          </p>
-        </div>
+        <p className="text-sm leading-relaxed text-center text-gray-600 dark:text-gray-400">
+          {message}
+        </p>
+      </div>
 
-        {/* Action buttons */}
-        <div className="flex items-center justify-center gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isPending}
-            className="
+      {/* Action buttons */}
+      <div className="flex items-center justify-center gap-2 pt-2">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={isPending}
+          className="
               btn-outline
               disabled:cursor-not-allowed disabled:opacity-50
             "
-          >
-            Batal
-          </button>
+        >
+          Batal
+        </button>
 
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={isPending}
-            className={v.button}
-          >
-            {isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              confirmLabel
-            )}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={isPending}
+          className={v.button}
+        >
+          {isPending ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            confirmLabel
+          )}
+        </button>
+      </div>
     </Modal>
   )
 }

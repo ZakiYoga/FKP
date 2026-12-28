@@ -91,7 +91,9 @@ export type TipeResolusi = 'tukar_barang' | 'potong_tagihan'
 export type MetodePenangananFisik =
   | 'dimusnahkan'
   | 'dijual_pakan_ternak'
+  | 'dijual_limbah'
   | 'dikirim_ke_ho'
+  | 'lainnya'
 export type StatusItem = 'pending' | 'diterima' | 'ditolak'
 
 // ─── Sample Keluhan — dropdown bertingkat (BARU) ─────────────────────────────
@@ -109,6 +111,7 @@ export const KONDISI_SAMPLE_LABEL: Record<KondisiSample, string> = {
 export type RekomendasiPenanganan =
   | 'musnahkan'
   | 'jual_pakan_ternak'
+  | 'jual_limbah'
   | 'kirim_ke_ho'
 
 export type RekomendasiKompensasi =
@@ -179,7 +182,9 @@ export const JENIS_KELUHAN_LABEL: Record<string, string> = {
 export const METODE_PENANGANAN_LABEL: Record<MetodePenangananFisik, string> = {
   dimusnahkan: 'Dimusnahkan',
   dijual_pakan_ternak: 'Dijual sebagai pakan ternak',
+  dijual_limbah: 'Dijual ke limbah',
   dikirim_ke_ho: 'Dikirim kembali ke Head Office',
+  lainnya: 'Lainnya',
 }
 
 export const TIPE_RESOLUSI_LABEL: Record<TipeResolusi, string> = {
@@ -190,6 +195,7 @@ export const TIPE_RESOLUSI_LABEL: Record<TipeResolusi, string> = {
 export const REKOMENDASI_PENANGANAN_LABEL: Record<RekomendasiPenanganan, string> = {
   musnahkan: 'Dimusnahkan',
   jual_pakan_ternak: 'Dijual pakan ternak',
+  jual_limbah: 'Dijual ke limbah',
   kirim_ke_ho: 'Dikirim ke HO',
 }
 
@@ -530,7 +536,7 @@ export interface StatusTransitionPayload {
 export interface ResolusiPayload {
   // Fase 1 — tipe & metode (wajib saat investigated)
   tipe_resolusi?: string
-  metode_penanganan_fisik?: string
+  metode_penanganan_fisik?: string | null
   detail_penanganan?: string | null
   lokasi_pemusnahan?: string | null
   tanggal_pemusnahan?: string | null

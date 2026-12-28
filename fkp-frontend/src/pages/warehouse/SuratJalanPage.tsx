@@ -22,6 +22,7 @@ import type {
   PendingSjFkp, SuratJalanCreatePayload, SuratJalanInboxItem, SuratJalanShipPayload,
   SuratJalanStatusKey,
 } from '@/types'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 
 // ─── Konstanta ───────────────────────────────────────────────────────────────
 
@@ -465,7 +466,7 @@ export function SuratJalanPage() {
       {modal?.kind === 'issue' && (
         <ConfirmModal
           title="Terbitkan Surat Jalan"
-          message={`Surat jalan ${modal.sj.nomor_surat_jalan} akan diterbitkan dan PDF dibuat. Data tidak bisa diubah lagi setelah ini.`}
+          message={`Terbitkan surat jalan ${modal.sj.nomor_surat_jalan}?`}
           confirmLabel="Terbitkan"
           isPending={action.isPending}
           onClose={closeModal}
@@ -685,15 +686,16 @@ function ConfirmModal({ title, message, confirmLabel, isPending, onClose, onConf
   onConfirm: () => void
 }) {
   return (
-    <Modal opened onClose={onClose} centered radius="sm" size="sm" title={title}>
-      <Stack gap="md">
-        <Text size="sm">{message}</Text>
-        <Group justify="flex-end">
-          <Button variant="default" radius="sm" onClick={onClose} disabled={isPending}>Batal</Button>
-          <Button radius="sm" loading={isPending} onClick={onConfirm}>{confirmLabel}</Button>
-        </Group>
-      </Stack>
-    </Modal>
+    <ConfirmDialog
+      isOpen
+      onClose={onClose}
+      onConfirm={onConfirm}
+      isPending={isPending}
+      title={title}
+      message={message}
+      confirmLabel={confirmLabel}
+      variant="info"
+    />
   )
 }
 

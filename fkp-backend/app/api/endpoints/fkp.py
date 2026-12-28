@@ -67,6 +67,7 @@ from app.schemas.fkp import (
     ResolusiCreate,
     AttachmentResponse,
     FkpDocumentCreate, FkpDocumentResponse,
+    PenangananFisikInput, RsmApproveFinalRequest,
 )
 from app.schemas.berita_acara import (
     BeritaAcaraFromFkpRequest,
@@ -217,6 +218,7 @@ async def list_tipe_dokumen():
             {"value": TipeDokumen.INVOICE_TERPOTONG,        "label": "Invoice Terpotong",          "kelompok": "resolusi"},
             {"value": TipeDokumen.BUKTI_TRANSFER,           "label": "Bukti Transfer Cashback",    "kelompok": "resolusi"},
             {"value": TipeDokumen.NOTA_RETUR,               "label": "Nota Retur",                 "kelompok": "resolusi"},
+            {"value": TipeDokumen.INVOICE_PENJUALAN,        "label": "Invoice Penjualan (Pakan Ternak / Limbah)", "kelompok": "resolusi"},
             {"value": TipeDokumen.FOTO_PEMUSNAHAN,          "label": "Foto Pemusnahan",            "kelompok": "resolusi"},
             {"value": TipeDokumen.BERITA_ACARA_PEMUSNAHAN,  "label": "Berita Acara Pemusnahan",    "kelompok": "resolusi"},
             {"value": TipeDokumen.BERITA_ACARA_PEMUSNAHAN_TUKAR_BARANG,
@@ -785,7 +787,7 @@ async def investigasi_qc(
 async def rsm_approve_final_endpoint(
     fkp_id:    uuid.UUID,
     request:   Request,
-    data:      RsmApproveTtdRequest,
+    data:      RsmApproveFinalRequest,
     db:        AsyncSession = Depends(get_db),
     user:      User = Depends(get_current_user),
     kode_role: str  = Depends(get_kode_role),
@@ -975,6 +977,19 @@ async def buat_resolusi(
     """
     return await fkp_service.buat_resolusi(fkp_id, data, user, kode_role, db)
 
+@router.patch("/{fkp_id}/penanganan-fisik", response_model=FkpDetailResponse)
+async def isi_penanganan_fisik_endpoint(
+    fkp_id:    uuid.UUID,
+    data:      PenangananFisikInput,
+    db:        AsyncSession = Depends(get_db),
+    user:      User = Depends(get_current_user),
+    kode_role: str  = Depends(get_kode_role),
+):
+    """
+    Jalur approval RSM: Admin HO / RSM mengisi atau mengubah penanganan fisik
+    (sampai sebelum closed). Permission: fkp.penanganan_fisik.manage.
+    """
+    return await fkp_service.isi_penanganan_fisik(fkp_id, data, user, kode_role, db)
 
 # ─── UPLOAD ATTACHMENT ────────────────────────────────────────────────────────
 
@@ -1083,7 +1098,8 @@ async def hapus_attachment(
 ):
     """Hapus file bukti. Hanya bisa oleh uploader atau superadmin."""
     return await upload_service.delete_attachment(
-        attachment_id=attachment_id, user=user, kode_role=kode_role, db=db
+        attachment_id=attachment_id, fkp_id=fkp_id,
+        user=user, kode_role=kode_role, db=db
     )
 
 

@@ -58,7 +58,7 @@ UPLOAD_URL_PREFIX = "/uploads/"
 # Tipe dokumen yang hanya boleh diunggah role internal.
 TIPE_DOKUMEN_INTERNAL = set(
     TipeDokumen.UNTUK_SAMPLE_INBOUND + TipeDokumen.UNTUK_SAMPLE_QC
-) | {TipeDokumen.BA_PEMERIKSAAN}
+) | {TipeDokumen.BA_PEMERIKSAAN, TipeDokumen.INVOICE_PENJUALAN}
 ROLE_EKSTERNAL_UPLOAD = {"outlet", "distributor", "sc_spv", "apsm"}
 
 CONTENT_TYPE_EXT = {
@@ -184,6 +184,7 @@ async def upload_attachment(
         + TipeDokumen.UNTUK_POTONG_TAGIHAN
         + TipeDokumen.UNTUK_PEMUSNAHAN
         + TipeDokumen.UNTUK_PEMUSNAHAN_TUKAR_BARANG
+        + [TipeDokumen.INVOICE_PENJUALAN]
     )
     STATUS_BOLEH_UPLOAD_BUKTI = [
         FkpStatus.ACCEPTED, FkpStatus.IN_PROCESS,

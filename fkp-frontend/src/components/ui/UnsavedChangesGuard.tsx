@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import { useBlocker } from 'react-router-dom'
-import { Button, Group, Modal, Text } from '@mantine/core'
+import { ConfirmDialog } from './ConfirmDialog'
 
 interface Props {
     /** true = ada data yang belum disimpan */
@@ -29,24 +29,15 @@ export function UnsavedChangesGuard({ when, bypassRef }: Props) {
     }, [when, bypassRef])
 
     return (
-        <Modal
-            opened={blocker.state === 'blocked'}
+        <ConfirmDialog
+            isOpen={blocker.state === 'blocked'}
             onClose={() => blocker.reset?.()}
+            onConfirm={() => blocker.proceed?.()}
             title="Tinggalkan halaman?"
-            centered
-            zIndex={10000}
-        >
-            <Text size="sm">
-                Perubahan yang belum disimpan akan hilang jika Anda pindah halaman.
-            </Text>
-            <Group justify="flex-end">
-                <Button variant="default" onClick={() => blocker.reset?.()}>
-                    Tetap di sini
-                </Button>
-                <Button className='btn-danger' onClick={() => blocker.proceed?.()}>
-                    Ya, tinggalkan
-                </Button>
-            </Group>
-        </Modal>
+            message="Perubahan yang belum disimpan akan hilang jika Anda pindah halaman."
+            cancelLabel="Tetap di sini"
+            confirmLabel="Ya, tinggalkan"
+            className="z-10000"
+        />
     )
 }

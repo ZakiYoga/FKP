@@ -31,6 +31,7 @@ export type ModalTipe =
   | 'revision' | 'reject' | 'close'
   | 'qr_code'
   | 'upload_ba_signed'
+  | 'isi_penanganan_fisik'
 
 export type QcItemResult = {
   persentase_disetujui_qc: string
@@ -136,6 +137,12 @@ export function hitungFlags({
   // BE: teruskan_ke_warehouse() — qty terkunci begitu FKP diteruskan ke Warehouse.
   const qtyTerkunci = !!fkp.resolution?.diteruskan_ke_warehouse
 
+  // BE: isi_penanganan_fisik() — hanya jalur RSM, sampai sebelum closed.
+  const canIsiPenangananFisik =
+    ['admin_ho', 'rsm', 'superadmin'].includes(kodeRole) &&
+    jalurRsm && !isPcs && hasResolusi &&
+    ['apsm_reviewed', 'rsm_approval_final', 'accepted', 'in_process'].includes(fkp.status)
+
   const hasAnyAction =
     canEdit ||
     (fkp.status === 'submitted' && kodeRole === 'apsm') ||
@@ -159,6 +166,7 @@ export function hitungFlags({
     bisaBukaLabQc, bisaQcCatatanParalel, butuhBaPemusnahan, baDraft, baSigned, rekeningTerisi,
     invoiceDoc, bisaKelolaSj, bisaBuatSj, bisaKelolaInvoice, itemsDiterima,
     semuaQtyDisetujuiTerisi, qtyTerkunci, hasAnyAction,
+    canIsiPenangananFisik,
   }
 }
 
@@ -189,8 +197,21 @@ export function hitungSisaKuota(fkp: FkpDetail, suratJalanList: SjLike[], itemId
 export function hitungCloseInfo(fkp: FkpDetail, flags: FkpFlags, suratJalanList: SjLike[]) {
   const closeWarnings: string[] = []
   const closeBlockers: string[] = []
+  const metode = fkp.resolution?.metode_penanganan_fisik
+  if (!metode) {
+    closeBlockers.push('Penanganan fisik belum diisi (Admin HO atau RSM).')
+  }
+  if (
+    (metode === 'dijual_pakan_ternak' || metode === 'dijual_limbah') &&
+    !fkp.attachments.some((a) => a.tipe_dokumen === 'invoice_penjualan')
+  ) {
+    closeBlockers.push('Invoice penjualan belum diupload.')
+  }
   if (flags.butuhBaPemusnahan) {
-    closeBlockers.push('Dokumen Berita Acara Pemusnahan & Tukar Barang yang sudah ditandatangani WAJIB diupload sebelum FKP bisa ditutup.')
+    const jenisBa = flags.tipeResolusiAktif === 'tukar_barang'
+      ? 'Pemusnahan & Tukar Barang'
+      : 'Pemusnahan'
+    closeBlockers.push(`Berita Acara ${jenisBa} yang sudah ditandatangani wajib diupload sebelum FKP ditutup.`)
   }
   if (flags.tipeResolusiAktif === 'tukar_barang') {
     const belumDelivered = suratJalanList.filter((sj) => sj.status !== 'delivered')
