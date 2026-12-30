@@ -679,15 +679,9 @@ def _galat_aset_ttd(exc: SignatureAssetError, request_id: str) -> HTTPException:
 
 
 async def _ttd_dari_request(request: Request, data, user: User, db: AsyncSession, perlu: bool = True):
-    """
-    Re-auth password + TtdInput untuk aksi yang menandatangani (lihat siapkan_ttd).
-    Password salah -> 403, terkunci -> 429 (+ Retry-After). IP/user-agent dicatat sebagai
-    jejak audit; IP dibaca lewat get_client_ip (TRUSTED_PROXIES / --proxy-headers).
-    """
+    """TtdInput untuk aksi yang menandatangani. IP/user-agent dicatat sebagai jejak audit."""
     return await siapkan_ttd(
-        db, user,
         ttd_asset_id=getattr(data, "ttd_asset_id", None),
-        password_konfirmasi=getattr(data, "password_konfirmasi", None),
         ip_address=get_client_ip_atau_none(request),
         user_agent=request.headers.get("user-agent"),
         perlu=perlu,
@@ -847,7 +841,7 @@ async def request_resolusi_approval(
 async def rsm_approve_res(
     fkp_id:    uuid.UUID,
     request:   Request,
-    data:      RsmApproveTtdRequest,
+    data: RsmApproveFinalRequest,
     db:        AsyncSession = Depends(get_db),
     user:      User = Depends(get_current_user),
     kode_role: str  = Depends(get_kode_role),

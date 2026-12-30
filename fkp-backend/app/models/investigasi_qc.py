@@ -225,6 +225,10 @@ class FkpInvestigasiProduksi(SQLModel, table=True):
             "kadar_air IS NULL OR (kadar_air >= 0 AND kadar_air <= 100)",
             name="ck_fkp_inv_produksi_kadar_air",
         ),
+        CheckConstraint(
+            "stok_ton IS NULL OR stok_ton >= 0",
+            name="ck_fkp_inv_produksi_stok_ton",
+        ),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
@@ -255,5 +259,8 @@ class FkpInvestigasiProduksi(SQLModel, table=True):
     # zak/ball divalidasi di schema (Tahap 2), bukan di DB
     stok_saat_ini: Optional[int] = Field(default=None)
     satuan_stok: Optional[str] = Field(default=None, max_length=20)
+    stok_ton: Optional[Decimal] = Field(
+        default=None, sa_column=Column(Numeric(12, 3), nullable=True)
+    )
 
     item: Optional[FkpInvestigasiQcItem] = Relationship(back_populates="produksi")

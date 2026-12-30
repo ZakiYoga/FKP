@@ -69,6 +69,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import re
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 from uuid import UUID
 
@@ -126,6 +127,21 @@ _LABEL_KOLOM_TTD: Dict[str, Tuple[str, str]] = {
     "direktur": ("Disetujui Oleh", "(Direktur)"),
 }
 
+# Singkatan baris instansi pengaju (hanya tampilan PDF; data di DB tetap utuh).
+_SINGKATAN_INSTANSI = (
+    (re.compile(r"^distributor\b\s*[:\-–]?\s*", re.IGNORECASE), "Dist. "),
+    # "Outlet Toko X" ikut menjadi "Tk. X", bukan "Tk. Toko X"
+    (re.compile(r"^(?:outlet\b\s*[:\-–]?\s*(?:toko\b\s*)?|toko\b\s*[:\-–]?\s*)", re.IGNORECASE), "Tk. "),
+)
+
+def singkat_instansi(teks: Optional[str]) -> Optional[str]:
+    if not teks:
+        return teks
+    for pola, singkatan in _SINGKATAN_INSTANSI:
+        hasil, jumlah = pola.subn(singkatan, teks, count=1)
+        if jumlah:
+            return hasil.strip()
+    return teks
 
 # ═════════════════════════════════════════════════════════════════════════════
 # 2. BUILDER CONTEXT (ORM → dict untuk template)
@@ -463,7 +479,7 @@ def susun_kolom_ttd(
         ttd = ttd_aktif.get(slot)
         if ttd:
             nama = ttd["nama"]
-            instansi = ttd.get("instansi") if slot == "pengaju" else None
+            instansi = singkat_instansi(ttd.get("instansi")) if slot == "pengaju" else None
             tanggal = ttd["signed_at"]
             gambar = ttd.get("image_base64")
         else:

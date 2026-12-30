@@ -114,6 +114,7 @@ class ProduksiInput(_InputBase):
     catatan: Optional[str] = None
     stok_saat_ini: Optional[int] = Field(default=None, ge=0)
     satuan_stok: Optional[str] = None
+    stok_ton: Optional[Decimal] = Field(default=None, ge=0, le=Decimal("999999999.999"))
 
     @field_validator("satuan_produksi")
     @classmethod
@@ -130,9 +131,9 @@ class ProduksiInput(_InputBase):
     def _bulatkan_persen(cls, v):
         return v.quantize(_DUA_DESIMAL) if v is not None else v
 
-    @field_validator("bulky")
+    @field_validator("bulky", "stok_ton")
     @classmethod
-    def _bulatkan_bulky(cls, v):
+    def _bulatkan_tiga_desimal(cls, v):
         return v.quantize(_TIGA_DESIMAL) if v is not None else v
 
 
@@ -218,6 +219,7 @@ class ProduksiOut(BaseModel):
     catatan: Optional[str] = None
     stok_saat_ini: Optional[int] = None
     satuan_stok: Optional[str] = None
+    stok_ton: Optional[Decimal] = None
 
 
 class FkpInfoOut(BaseModel):

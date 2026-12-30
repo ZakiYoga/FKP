@@ -2,7 +2,7 @@ import uuid
 from typing import Optional, List, Any, Literal
 from datetime import datetime, date
 from decimal import Decimal
-from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator, computed_field
+from pydantic import BaseModel, Field, field_validator, model_validator, computed_field
 from app.utils.durasi import hitung_durasi_detik, format_durasi
 
 from app.models.fkp import (
@@ -372,35 +372,15 @@ class FkpUpdate(BaseModel):
     catatan_distributor: Optional[str] = None
     lokasi_pembelian: Optional[str] = None
 
-    # ─── TANDA TANGAN DIGITAL (Tahap 3) ──────────────────────────────────────────
 
 class TtdKonfirmasiMixin(BaseModel):
     """
-    Pilihan ttd + re-auth password untuk aksi yang menandatangani FKP.
-
-    Kedua field opsional di tingkat skema TETAPI harus dikirim berpasangan (422 bila
-    hanya salah satu). Kewajiban mengirimnya ditegakkan di service
-    (signature_service.tanda_tangani_slot, bila SIGNATURE_REQUIRED=True) karena
-    bergantung pada konteks: menolak, jalur pcs, dan APSM pengaju=reviewer tidak
-    menandatangani sehingga tidak butuh keduanya.
-
-    password_konfirmasi bertipe SecretStr agar tidak ikut tercetak pada respons 422
-    (FastAPI menyertakan `input`) maupun log.
+    Pilihan ttd untuk aksi yang menandatangani FKP. Kewajiban mengirimnya
+    ditegakkan di service (tanda_tangani_slot, bila SIGNATURE_REQUIRED=True).
     """
     ttd_asset_id: Optional[uuid.UUID] = Field(
         default=None, description="ID aset ttd milik sendiri (GET /api/signature-assets/me)."
     )
-    password_konfirmasi: Optional[SecretStr] = Field(
-        default=None, max_length=256, description="Password akun sendiri (re-auth)."
-    )
-
-    @model_validator(mode="after")
-    def _ttd_dan_password_berpasangan(self):
-        ada_ttd = self.ttd_asset_id is not None
-        ada_pw = bool(self.password_konfirmasi and self.password_konfirmasi.get_secret_value())
-        if ada_ttd != ada_pw:
-            raise ValueError("ttd_asset_id dan password_konfirmasi harus dikirim bersamaan.")
-        return self
 
 
 class SubmitFkpRequest(TtdKonfirmasiMixin):
@@ -410,8 +390,6 @@ class SubmitFkpRequest(TtdKonfirmasiMixin):
     """
     pass
 
-
-    # ─── REVIEW SCHEMAS ───────────────────────────────────────────────────────────
 
 class ApsmReviewRequest(TtdKonfirmasiMixin):
     """APSM submit review keseluruhan FKP + rekomendasi per item."""
@@ -475,7 +453,7 @@ class RsmApproveTtdRequest(RsmApproveRequest, TtdKonfirmasiMixin):
     RsmApproveRequest: di tahap itu RSM tidak menandatangani. Field ttd/password
     diabaikan saat disetujui=False.
     """
-    pass
+    item_qty_disetujui: Optional[List[ItemQtyDisetujui]] = None
 
 class PenangananFisikInput(BaseModel):
     """Penanganan fisik, diisi terpisah atau bersamaan dengan approval RSM."""

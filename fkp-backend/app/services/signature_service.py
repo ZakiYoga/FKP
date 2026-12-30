@@ -10,7 +10,6 @@ Titik masuk untuk fkp_service (cukup tiga fungsi ini):
 Prasyarat pemanggil (semua fungsi approval fkp_service sudah memenuhinya):
   - baris FKP SUDAH dikunci (_get_or_404(..., for_update=True)), sehingga dua aksi
     bersamaan pada FKP yang sama berjalan bergiliran;
-  - re-auth password SUDAH dilakukan di endpoint (Tahap 3, konfirmasi_password)
     SEBELUM service dipanggil. Service ini tidak memeriksa password;
   - commit dilakukan pemanggil: ttd dan perubahan status ATOMIK (satu transaksi).
 
@@ -64,7 +63,6 @@ from app.models.signature import (
     UserSignatureAsset,
 )
 from app.services import signature_asset_service as asset_svc
-from app.services.password_confirm_service import konfirmasi_password
 
 logger = logging.getLogger(__name__)
 
@@ -316,8 +314,7 @@ async def tanda_tangani_slot(
         if settings.SIGNATURE_REQUIRED:
             raise HTTPException(
                 http_status.HTTP_400_BAD_REQUEST,
-                "Tanda tangan digital wajib untuk aksi ini: kirim ttd_asset_id dan "
-                "password_konfirmasi.",
+                "Tanda tangan digital wajib untuk aksi ini: kirim ttd_asset_id.",
             )
         return None
 
@@ -404,33 +401,16 @@ async def tanda_tangani_slot(
 # ─── Dari request HTTP ke TtdInput (dipakai endpoint, Tahap 3) ───────────────
 
 async def siapkan_ttd(
-    db: AsyncSession,
-    user,
     *,
     ttd_asset_id: Optional[uuid.UUID],
-    password_konfirmasi,
     ip_address: Optional[str] = None,
     user_agent: Optional[str] = None,
     perlu: bool = True,
 ) -> Optional[TtdInput]:
     """
-    Re-auth password lalu bentuk TtdInput. Dipanggil endpoint SEBELUM service.
-
-      - perlu=False (aksi tidak menandatangani, mis. menolak): field diabaikan, password
-        TIDAK diverifikasi, return None.
-      - ttd_asset_id kosong: return None (service yang memutuskan: wajib atau dilewati,
-        mis. jalur pcs / APSM pengaju=reviewer).
-      - selain itu: konfirmasi_password(): salah -> 403 (bukan 401), terkunci -> 429.
-
-    `password_konfirmasi` boleh SecretStr atau str. Skema menjamin ttd_asset_id dan
-    password datang berpasangan.
+    Bentuk TtdInput dari request. None bila aksi tidak menandatangani atau
+    ttd_asset_id kosong. Kepemilikan aset dicek di tanda_tangani_slot().
     """
     if not perlu or ttd_asset_id is None:
         return None
-    password = (
-        password_konfirmasi.get_secret_value()
-        if hasattr(password_konfirmasi, "get_secret_value")
-        else (password_konfirmasi or "")
-    )
-    await konfirmasi_password(db, user, password)
     return TtdInput(asset_id=ttd_asset_id, ip_address=ip_address, user_agent=user_agent)

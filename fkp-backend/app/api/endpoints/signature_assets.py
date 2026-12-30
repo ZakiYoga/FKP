@@ -2,16 +2,15 @@
 Signature Assets — kelola aset tanda tangan digital MILIK SENDIRI.
 
   GET  /api/signature-assets/me                       → daftar aset aktif milik user login
-  POST /api/signature-assets/                         → buat aset (wajib password_konfirmasi)
-  POST /api/signature-assets/{asset_id}/nonaktifkan   → nonaktifkan (wajib password_konfirmasi)
+  POST /api/signature-assets/                         → buat aset
+  POST /api/signature-assets/{asset_id}/nonaktifkan   → nonaktifkan
   GET  /api/signature-assets/{asset_id}/preview       → PNG pratinjau, owner-only
 
 Semua endpoint memakai permission `signature.manage_own`. Gambar ttd HANYA keluar lewat
 endpoint preview (owner-only, aset aktif, no-store); tidak ada static mount untuk
 SIGNATURE_DIR.
 
-Password salah -> 403 (bukan 401); terkunci -> 429. Pada nonaktifkan, kepemilikan
-dicek DULU (404) sebelum password, supaya non-pemilik tidak bisa menguji password.
+Nonaktifkan hanya boleh untuk aset milik sendiri (404 bila bukan).
 """
 import logging
 import uuid
@@ -20,7 +19,6 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.testing.config import db
 
 from app.core.client_ip import get_client_ip_atau_none
 from app.core.database import get_db
@@ -29,11 +27,9 @@ from app.models.signature import StatusAsetTtd, SumberAsetTtd
 from app.models.user import User
 from app.schemas.signature import (
     SignatureAssetCreate,
-    SignatureAssetDeactivate,
     SignatureAssetResponse,
 )
 from app.services import signature_asset_service as svc
-from app.services.password_confirm_service import konfirmasi_password
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +62,6 @@ async def create_my_asset(
     current_user: User = Depends(require_permission_dep(PERMISSION_KELOLA_TTD)),
     db: AsyncSession = Depends(get_db),
 ):
-    await konfirmasi_password(db, current_user, body.password_konfirmasi.get_secret_value())
     asset = await svc.create_asset(
         db,
         current_user,
@@ -90,21 +85,17 @@ async def create_my_asset(
 )
 async def deactivate_my_asset(
     asset_id: uuid.UUID,
-    body: SignatureAssetDeactivate,
     request: Request,
     current_user: User = Depends(require_permission_dep(PERMISSION_KELOLA_TTD)),
     db: AsyncSession = Depends(get_db),
 ):
-    # URUTAN: kepemilikan (404) -> password (403/429) -> nonaktifkan.
-    await svc.get_asset_milik_user(db, current_user, asset_id)
-    await konfirmasi_password(db, current_user, body.password_konfirmasi.get_secret_value())
+    await svc.get_asset_milik_user(db, current_user, asset_id)  # 404 bila bukan milik sendiri
     asset = await svc.nonaktifkan_asset(db, current_user, asset_id)
     logger.info(
         "signature_asset.deactivated user_id=%s asset_id=%s ip=%s",
         current_user.id, asset.id, _client_ip(request),
     )
     return asset
-
 
 @router.get("/{asset_id}/preview", summary="Pratinjau PNG ttd (hanya pemilik)")
 async def preview_my_asset(

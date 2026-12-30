@@ -112,7 +112,7 @@ class FkpStatus:
         RSM_APPROVAL_RESOLUSI:    "Menunggu Persetujuan RSM (Resolusi)",
         DIREKTUR_APPROVAL:        "Menunggu Persetujuan Direktur",
         RSM_APPROVAL_FINAL:       "Menunggu Persetujuan Akhir RSM",
-        ACCEPTED:                 "Disetujui — Menunggu Proses Resolusi",
+        ACCEPTED:                 "Disetujui — Menunggu Pelaksanaan Resolusi",
         IN_PROCESS:               "Sedang Diproses (Pengiriman / Potong Tagihan)",
         NEED_REVISION:            "Perlu Revisi",
         REJECTED:                 "Ditolak",

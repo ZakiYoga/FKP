@@ -442,7 +442,7 @@
         </tr>
         <tr>
           <td class="lbl">Stok Saat Ini</td>
-          <td class="val">{{ jml(pr.stok_saat_ini, pr.satuan_stok) }}</td>
+          <td class="val">{% if pr.stok_ton is none %}-{% else %}{{ (pr.stok_ton | format_angka_id(3)).rstrip('0').rstrip(',') }} Ton{% endif %}</td>
         </tr>
       </table>
     </div>
