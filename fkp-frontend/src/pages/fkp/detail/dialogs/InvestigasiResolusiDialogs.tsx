@@ -78,8 +78,8 @@ function QcDialog({ fkp, products, tipe, onClose }: Base & {
           )}
           <Select label="Sumber Ketidaksesuaian" required value={sumber}
             onChange={(e) => setSumber(e.target.value as 'internal' | 'pelanggan')}>
-            <option value="internal">Internal — cacat dari produksi (keluhan valid)</option>
-            <option value="pelanggan">External/Pelanggan — bukan cacat produksi</option>
+            <option value="internal">Internal — Ketidaksesuaian akibat proses produksi</option>
+            <option value="pelanggan">Eksternal — Ketidaksesuaian di luar proses produksi</option>
           </Select>
           <div className="space-y-3">
             <p className="text-sm font-medium text-gray-700">Hasil per Item</p>
@@ -121,7 +121,7 @@ function QcDialog({ fkp, products, tipe, onClose }: Base & {
 // ── Buat / Edit Resolusi (juga dipakai mengisi qty disetujui di 'accepted') ──
 function ResolusiDialog({ fkp, flags, products, onClose }: Base & { flags: FkpFlags; products: Product[] }) {
   const { runAction, isConfirming } = useFkpRunner({ id: fkp.id, onClose })
-  const { tipeResolusiAktif, qtyTerkunci, itemsDiterima, hasResolusi, jalurRsm } = flags
+  const { tipeResolusiAktif, qtyTerkunci, itemsDiterima, hasResolusi } = flags
   // Di status 'accepted' (tukar_barang) dialog ini mengisi qty disetujui, bukan resolusi.
   const modeQty = fkp.status === 'accepted' && tipeResolusiAktif === 'tukar_barang'
 
@@ -171,10 +171,6 @@ function ResolusiDialog({ fkp, flags, products, onClose }: Base & { flags: FkpFl
           qty_disetujui: Number(itemQtyDisetujui[item.id] ?? item.qty),
         })),
       }))
-    }
-    if (!jalurRsm && !resolusiForm.metode_penanganan_fisik) {
-      toast.error('Metode penanganan fisik wajib dipilih.')
-      return
     }
     if (resolusiForm.metode_penanganan_fisik === 'dimusnahkan' && !resolusiForm.lokasi_pemusnahan.trim()) {
       toast.error('Lokasi pemusnahan wajib diisi.')
@@ -234,7 +230,7 @@ function ResolusiDialog({ fkp, flags, products, onClose }: Base & { flags: FkpFl
               // ── Fase 2: qty_disetujui saja — tipe_resolusi/metode sudah terkunci ──
               <>
                 <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700">
-                  📦 FKP sudah disetujui. Isi qty yang disetujui untuk diganti
+                  FKP sudah disetujui. Isi qty yang disetujui untuk diganti
                   per item sebelum diteruskan ke Warehouse.
                 </div>
                 {itemsDiterima.map((item) => (
@@ -260,14 +256,12 @@ function ResolusiDialog({ fkp, flags, products, onClose }: Base & { flags: FkpFl
             // ── Fase 1: tipe_resolusi + metode_penanganan_fisik ──
             <>
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700">
-                {jalurRsm
-                  ? 'Tipe resolusi wajib. Penanganan fisik boleh diisi nanti oleh Admin HO atau RSM.'
-                  : 'Isi metode penanganan fisik dan tipe resolusi. Keduanya bisa berbeda.'}
+                Tipe resolusi wajib. Penanganan fisik boleh diisi nanti, tetapi harus ada sebelum RSM menyetujui.
               </div>
-              <Select label="Metode Penanganan Fisik Barang" required={!jalurRsm}
+              <Select label="Metode Penanganan Fisik Barang"
                 value={resolusiForm.metode_penanganan_fisik}
                 onChange={(e) => setResolusiForm(p => ({ ...p, metode_penanganan_fisik: e.target.value as MetodePenangananFisik }))}>
-                <option value="">{jalurRsm ? 'Belum ditentukan' : '— Pilih metode —'}</option>
+                <option value="">Belum ditentukan</option>
                 {METODE_PENANGANAN_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}

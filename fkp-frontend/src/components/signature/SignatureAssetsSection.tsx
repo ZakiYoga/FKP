@@ -2,56 +2,36 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Ban, PenLine, Plus } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
-import { useCooldown } from '@/hooks/useCooldown'
 import { useDeactivateSignatureAsset, useSignatureAssets } from '@/hooks/useSignatureAssets'
-import { TTD_COOLDOWN_KEY, useSignatureSigner } from '@/hooks/useSignatureSigner'
-import { mapSignatureError, RETRY_DEFAULT_DETIK } from '@/lib/signatureError'
+import { useSignatureSigner } from '@/hooks/useSignatureSigner'
+import { mapSignatureError } from '@/lib/signatureError'
 import { toast } from '@/lib/toast'
 import { formatDate } from '@/lib/utils'
 import { MAX_ASET_TTD_AKTIF, type SignatureAsset } from '@/types/signature'
-import { LabeledInput } from './LabeledInput'
 import { NewSignatureForm } from './SignaturePicker'
 import { SignatureThumb } from './SignatureThumb'
 
-// ─── Dialog nonaktifkan (re-auth password) ───────────────────────────────────
+// ─── Dialog konfirmasi nonaktifkan ───────────────────────────────────────────
 
 function DeactivateDialog({ asset, onClose }: { asset: SignatureAsset | null; onClose: () => void }) {
   const deactivate = useDeactivateSignatureAsset()
   const assetsQuery = useSignatureAssets({ enabled: false })
-  const cooldown = useCooldown(TTD_COOLDOWN_KEY)
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
 
   const tutup = () => {
     if (deactivate.isPending) return
-    setPassword('')
-    setError(null)
     onClose()
   }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!asset || deactivate.isPending || cooldown.isCoolingDown) return
-    if (!password) {
-      setError('Password wajib diisi.')
-      return
-    }
+    if (!asset || deactivate.isPending) return
     try {
-      await deactivate.mutateAsync({ id: asset.id, password })
+      await deactivate.mutateAsync(asset.id)
       toast.success('Tanda tangan dinonaktifkan.')
-      setPassword('')
-      setError(null)
       onClose()
     } catch (err) {
       const info = mapSignatureError(err)
-      if (info.kind === 'password_salah') {
-        setError(info.message)
-        setPassword('')
-      } else if (info.kind === 'terlalu_banyak') {
-        cooldown.start(info.retryAfterSec ?? RETRY_DEFAULT_DETIK)
-        setError(info.message)
-        setPassword('')
-      } else if (info.kind === 'ttd_tidak_ditemukan') {
+      if (info.kind === 'ttd_tidak_ditemukan') {
         void assetsQuery.refetch()
         toast.info('Tanda tangan ini sudah tidak aktif.')
         onClose()
@@ -73,33 +53,11 @@ function DeactivateDialog({ asset, onClose }: { asset: SignatureAsset | null; on
             Tanda tangan ini tidak bisa dipakai lagi untuk FKP baru. FKP yang sudah ditandatangani
             dengan tanda tangan ini tetap berlaku.
           </p>
-          <LabeledInput
-            label="Password akun Anda"
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            error={error ?? undefined}
-            disabled={deactivate.isPending || cooldown.isCoolingDown}
-            onChange={(e) => {
-              setPassword(e.target.value)
-              setError(null)
-            }}
-          />
-          {cooldown.isCoolingDown && (
-            <p className="text-sm text-amber-700 dark:text-amber-300" role="status">
-              Terlalu banyak percobaan password yang salah. Coba lagi dalam {cooldown.remaining} detik.
-            </p>
-          )}
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-outline" onClick={tutup} disabled={deactivate.isPending}>
               Batal
             </button>
-            <button
-              type="submit"
-              className="btn-danger"
-              disabled={deactivate.isPending || cooldown.isCoolingDown || !password}
-            >
+            <button type="submit" className="btn-danger" disabled={deactivate.isPending}>
               {deactivate.isPending ? 'Memproses…' : 'Nonaktifkan'}
             </button>
           </div>
@@ -113,7 +71,7 @@ function DeactivateDialog({ asset, onClose }: { asset: SignatureAsset | null; on
 
 /**
  * Isi tab "Tanda Tangan" di halaman Account Settings: lihat, tambah, nonaktifkan ttd
- * milik sendiri (maks 5 aktif). Semua perubahan butuh password (re-auth).
+ * milik sendiri (maks 5 aktif).
  */
 export function SignatureAssetsSection() {
   const assetsQuery = useSignatureAssets()
@@ -139,7 +97,7 @@ export function SignatureAssetsSection() {
 
   const handleAdd = async (e: FormEvent) => {
     e.preventDefault()
-    if (saving || signer.cooldown.isCoolingDown) return
+    if (saving) return
     setSaving(true)
     try {
       await signer.prepare() // mode 'baru': membuat aset (POST /signature-assets/)
@@ -229,24 +187,7 @@ export function SignatureAssetsSection() {
             <form onSubmit={handleAdd} noValidate className="card space-y-4 p-4">
               <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Tanda tangan baru</p>
               <NewSignatureForm signer={signer} disabled={saving} />
-              <div>
-                <LabeledInput
-                  label="Password akun Anda"
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  value={signer.password}
-                  error={signer.errPassword ?? undefined}
-                  disabled={saving || signer.cooldown.isCoolingDown}
-                  onChange={(e) => signer.setPassword(e.target.value)}
-                />
-              </div>
-              {signer.cooldown.isCoolingDown && (
-                <p className="text-sm text-amber-700 dark:text-amber-300" role="status">
-                  Terlalu banyak percobaan password yang salah. Coba lagi dalam {signer.cooldown.remaining} detik.
-                </p>
-              )}
-              {signer.errorUmum && !signer.cooldown.isCoolingDown && (
+              {signer.errorUmum && (
                 <p className="text-sm text-red-600 dark:text-red-400" role="alert">
                   {signer.errorUmum}
                 </p>

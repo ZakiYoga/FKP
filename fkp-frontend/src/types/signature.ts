@@ -17,7 +17,6 @@ export interface CreateSignatureAssetPayload {
   nama_terang: string
   /** base64 mentah atau data URL "data:image/png;base64,..." */
   png_base64: string
-  password_konfirmasi: string
 }
 
 /**
@@ -26,7 +25,6 @@ export interface CreateSignatureAssetPayload {
  */
 export interface TtdPayload {
   ttd_asset_id: string
-  password_konfirmasi: string
 }
 
 /** Batas backend (signature_asset_service.MAX_ASET_AKTIF_PER_USER). */

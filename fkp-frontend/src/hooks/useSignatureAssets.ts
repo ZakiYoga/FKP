@@ -32,8 +32,7 @@ export function useCreateSignatureAsset() {
 export function useDeactivateSignatureAsset() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, password }: { id: string; password: string }) =>
-      signatureAssetsApi.deactivate(id, password),
+    mutationFn: (id: string) => signatureAssetsApi.deactivate(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: signatureKeys.list() }),
   })
 }

@@ -78,8 +78,9 @@ export interface Produksi {
   umur_tepung_terigu?: string | null
   trouble_proses?: string | null
   catatan?: string | null
-  stok_saat_ini?: number | null
-  satuan_stok?: string | null
+  // stok_saat_ini?: number | null
+  // satuan_stok?: string | null
+  stok_ton?: DecimalValue
 }
 
 export interface InvestigasiItem {
@@ -149,8 +150,9 @@ export interface ProduksiPayload {
   umur_tepung_terigu: string | null
   trouble_proses: string | null
   catatan: string | null
-  stok_saat_ini: number | null
-  satuan_stok: string | null
+  // stok_saat_ini: number | null
+  // satuan_stok: string | null
+  stok_ton: number | null
 }
 
 export interface ItemInputPayload {

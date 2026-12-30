@@ -77,7 +77,9 @@ export function FkpDetailPage() {
     else openModal('submit')
   }
 
-  const lampiranLepas = fkp.attachments.filter((a) => !a.fkp_item_id && !a.sample_shipment_id)
+  const lampiranLepas = fkp.attachments.filter(
+    (a) => !a.fkp_item_id && !a.sample_shipment_id && a.tipe_dokumen !== 'invoice_penjualan',
+  )
   const dialogProps = { fkp, modal, onClose: closeModal, flags, products, sjId }
 
   return (

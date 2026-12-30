@@ -6,14 +6,16 @@ import {
 import { Plus, Trash2 } from 'lucide-react'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import type { SearchableSelectOption } from '@/components/ui/SearchableSelect'
-import { SATUAN_KIRIMAN, SATUAN_STOK } from '@/constants/labQc'
+import { SATUAN_KIRIMAN, UNIT_STOK } from '@/constants/labQc'
 import { SAMPLE_STATUS_LABEL } from '@/types'
 import type { SampleShipment } from '@/types'
 import type { InvestigasiItem } from '@/types/investigasiQc'
-import type {
-  HasilUjiForm, ItemForm, KirimanBarisForm, KirimanForm, ProduksiForm,
+import {
+  keTon,
+  type HasilUjiForm, type ItemForm, type KirimanBarisForm, type KirimanForm, type ProduksiForm,
 } from './investigasiForm'
-import { formatTanggal, formatUmur } from './format'
+import { formatUmur } from '@/lib/utils'
+import { formatTanggal } from './format'
 
 /** SampleShipment + tautan hasil uji dari backend (belum ada di tipe SampleShipment lama). */
 export type SampleRow = SampleShipment & { hasil_uji_id?: string | null }
@@ -58,6 +60,7 @@ export function LabQcItemPanel({
   onHasil, onKiriman, onProduksi, onBarisAdd, onBarisChange, onBarisRemove,
 }: Props) {
   const { hasil_uji: hu, kiriman: k, produksi: p } = value
+  const stokTon = keTon(p.stok, p.stok_unit)
 
   return (
     <Stack gap="md" mt="md">
@@ -125,7 +128,7 @@ export function LabQcItemPanel({
             value={
               server.umur_saat_investigasi_hari == null
                 ? '- (dihitung otomatis dari tanggal produksi dan tanggal investigasi, setelah disimpan)'
-                : formatUmur(server.umur_saat_investigasi_hari)
+                : formatUmur(server.umur_saat_investigasi_hari, server.produksi?.tanggal_produksi)
             }
           />
           <Textarea
@@ -451,10 +454,10 @@ export function LabQcItemPanel({
               value={
                 server.umur_di_gudang_hari == null
                   ? '- (dihitung otomatis dari tanggal produksi dan tanggal kiriman, setelah disimpan)'
-                  : formatUmur(server.umur_di_gudang_hari)
+                  : formatUmur(server.umur_di_gudang_hari, server.produksi?.tanggal_produksi)
               }
             />
-            <NumberInput
+            {/* <NumberInput
               label="Stok saat ini"
               min={0}
               allowDecimal={false}
@@ -471,6 +474,30 @@ export function LabQcItemPanel({
               disabled={disabled}
               value={p.satuan_stok || null}
               onChange={(v) => onProduksi({ satuan_stok: v ?? '' })}
+            /> */}
+            <NumberInput
+              label="Stok saat ini"
+              description={
+                stokTon === null
+                  ? 'Disimpan dalam ton'
+                  : `Disimpan: ${stokTon.toLocaleString('id-ID', { maximumFractionDigits: 3 })} ton`
+              }
+              min={0}
+              decimalScale={p.stok_unit === 'kg' ? 0 : 3}
+              decimalSeparator=","
+              allowNegative={false}
+              hideControls
+              disabled={disabled}
+              value={p.stok}
+              onChange={(v) => onProduksi({ stok: v })}
+            />
+            <Select
+              label="Satuan stok"
+              data={UNIT_STOK}
+              allowDeselect={false}
+              disabled={disabled}
+              value={p.stok_unit}
+              onChange={(v) => onProduksi({ stok_unit: v === 'kg' ? 'kg' : 'ton' })}
             />
           </SimpleGrid>
           <Textarea

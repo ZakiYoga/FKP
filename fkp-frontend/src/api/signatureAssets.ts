@@ -8,17 +8,14 @@ export const signatureAssetsApi = {
     return res.data
   },
 
-  // Tambah ttd baru (wajib password_konfirmasi)
   create: async (payload: CreateSignatureAssetPayload): Promise<SignatureAsset> => {
     const res = await api.post<SignatureAsset>('/signature-assets/', payload)
     return res.data
   },
 
   // Nonaktifkan (file tidak dihapus; ttd lama di FKP tetap berlaku)
-  deactivate: async (id: string, passwordKonfirmasi: string): Promise<SignatureAsset> => {
-    const res = await api.post<SignatureAsset>(`/signature-assets/${id}/nonaktifkan`, {
-      password_konfirmasi: passwordKonfirmasi,
-    })
+  deactivate: async (id: string): Promise<SignatureAsset> => {
+    const res = await api.post<SignatureAsset>(`/signature-assets/${id}/nonaktifkan`)
     return res.data
   },
 

@@ -29,13 +29,16 @@ export function useFkpRunner({
     onClose?.()
   }
 
-  const runAction = async (fn: () => Promise<unknown>) => {
+  const runAction = async (
+    fn: () => Promise<unknown>,
+    pesanSukses = 'Aksi berhasil.',
+  ) => {
     setIsConfirming(true)
     try {
       await fn()
       refresh()
       selesai()
-      toast.success('Aksi berhasil.')
+      toast.success(pesanSukses)
     } catch (e: any) {
       const d = e?.response?.data?.detail
       toast.error(typeof d === 'string' ? d : 'Terjadi kesalahan.')

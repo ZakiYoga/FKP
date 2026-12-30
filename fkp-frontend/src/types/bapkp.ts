@@ -97,8 +97,8 @@ export interface BapkpResponse {
 // ─── Konstanta pilihan (dipakai form) ───────────────────────────────────────
 
 export const SUMBER_KETIDAKSESUAIAN_OPTIONS: { value: SumberKetidaksesuaian; label: string }[] = [
-    { value: 'internal', label: 'Internal: cacat dari produksi (keluhan valid)' },
-    { value: 'pelanggan', label: 'Eksternal/pelanggan: bukan cacat produksi' },
+    { value: 'internal', label: 'Internal: Ketidaksesuaian akibat proses produksi' },
+    { value: 'pelanggan', label: 'Eksternal: Ketidaksesuaian di luar proses produksi' },
 ]
 
 /** @deprecated BAPKP tidak lagi menulis kondisi sample. Dipertahankan agar impor lama tidak rusak. */

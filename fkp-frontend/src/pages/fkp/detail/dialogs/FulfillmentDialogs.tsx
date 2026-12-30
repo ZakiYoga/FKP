@@ -6,7 +6,6 @@ import { Input } from '@/components/ui/Input'
 import { AttachmentUploadModal } from '@/components/AttachmentUploadModal'
 import { useDiscardConfirm, useHasChanged } from '@/hooks/useDiscardConfirm'
 import { useSuratJalanList, warehouseKeys } from '@/hooks/useWarehouse'
-import { fkpKeys } from '@/hooks/useFkp'
 import { fkpApi } from '@/api/fkp'
 import { warehouseApi } from '@/api/warehouse'
 import { financeApi } from '@/api/finance'
@@ -87,7 +86,7 @@ function SjDialog({ fkp, flags, products, onClose }: Base & { flags: FkpFlags; p
         })),
       })
       qc.invalidateQueries({ queryKey: warehouseKeys.list(fkp.id) })
-    })
+    }, 'Surat Jalan berhasil dibuat.')
   }
 
   return (
@@ -95,7 +94,7 @@ function SjDialog({ fkp, flags, products, onClose }: Base & { flags: FkpFlags; p
       <Modal isOpen onClose={requestClose} title="Buat Surat Jalan (Barang Pengganti)" size="lg">
         <div className="space-y-4">
           <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700">
-            📦 Mengirim Surat Jalan ini akan otomatis memindahkan FKP ke status "Diproses" — tidak perlu langkah konfirmasi terpisah.
+            Mengirim Surat Jalan ini akan otomatis memindahkan FKP ke status "Diproses" — tidak perlu langkah konfirmasi terpisah.
           </div>
           {itemsDiterima.length > 0 && (
             <div className="space-y-2">
@@ -179,7 +178,7 @@ function RekeningDialog({ fkp, onClose }: Base) {
       nomor_rekening: rekeningForm.nomor_rekening,
       atas_nama: rekeningForm.atas_nama,
       nomor_nota_retur: rekeningForm.nomor_nota_retur || null,
-    }))
+    }), 'Detail rekening berhasil disimpan.')
   }
 
   return (
@@ -227,7 +226,7 @@ function InvoiceDialog({ fkp, onClose }: Base) {
       nomor_invoice: invoiceForm.nomor_invoice,
       nilai_nota_penjualan: Number(invoiceForm.nilai_nota_penjualan),
       catatan: invoiceForm.catatan || null,
-    }))
+    }), 'Invoice berhasil diterbitkan.')
   }
 
   return (
@@ -276,7 +275,10 @@ function ProsesFinanceDialog({ fkp, onClose }: Base) {
           <Textarea label="Catatan (opsional)" rows={2} value={catatan}
             onChange={(e) => setCatatan(e.target.value)} />
           <ModalFooter onCancel={requestClose}
-            onConfirm={() => runAction(() => financeApi.prosesFinance(fkp.id, { catatan: catatan || null }))}
+            onConfirm={() => runAction(
+              () => financeApi.prosesFinance(fkp.id, { catatan: catatan || null }),
+              'Pembayaran berhasil dikonfirmasi.',
+            )}
             isLoading={isConfirming} confirmLabel="Konfirmasi Sudah Ditransfer" />
         </div>
       </Modal>
@@ -296,12 +298,15 @@ function TeruskanWarehouseDialog({ fkp, onClose }: Base) {
       <Modal isOpen onClose={requestClose} title="Teruskan ke Warehouse" size="sm">
         <div className="space-y-4">
           <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700">
-            📦 Qty disetujui akan dikunci setelah ini. Warehouse akan bisa membuat Surat Jalan.
+            Qty disetujui akan dikunci setelah ini. Warehouse akan bisa membuat Surat Jalan.
           </div>
           <Textarea label="Catatan (opsional)" value={catatan}
             onChange={(e) => setCatatan(e.target.value)} rows={3} />
           <ModalFooter onCancel={requestClose}
-            onConfirm={() => runAction(() => fkpApi.teruskanKeWarehouse(fkp.id, catatan || null))}
+            onConfirm={() => runAction(
+              () => fkpApi.teruskanKeWarehouse(fkp.id, catatan || null),
+              'FKP diteruskan ke Warehouse.',
+            )}
             isLoading={isConfirming} confirmLabel="Teruskan ke Warehouse" />
         </div>
       </Modal>
@@ -327,7 +332,7 @@ function SjShipDialog({ fkp, sjId, onClose }: Base & { sjId?: string | null }) {
         tanggal_kirim: shipForm.tanggal_kirim || null,
       })
       qc.invalidateQueries({ queryKey: warehouseKeys.list(fkp.id) })
-    })
+    }, 'Surat Jalan ditandai dikirim.')
   }
 
   return (
@@ -353,32 +358,45 @@ function SjShipDialog({ fkp, sjId, onClose }: Base & { sjId?: string | null }) {
 
 // ── Upload Berita Acara Pemusnahan bertanda tangan ───────────────────────────
 function UploadBaDialog({ fkp, onClose }: Base) {
-  const qc = useQueryClient()
-  const [isUploadingBa, setIsUploadingBa] = useState(false)
-
-  const handleUpload = async (file: File, tipeDokumen: string) => {
-    setIsUploadingBa(true)
-    try {
-      await fkpApi.uploadAttachment(fkp.id, file, null, tipeDokumen)
-      qc.invalidateQueries({ queryKey: fkpKeys.detail(fkp.id) })
-      toast.success('Dokumen berhasil diupload.')
-    } catch (e: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-      const d = e?.response?.data?.detail
-      toast.error(typeof d === 'string' ? d : 'Gagal upload dokumen.')
-    } finally {
-      setIsUploadingBa(false)
-    }
-  }
+  const { runAction, isConfirming } = useFkpRunner({ id: fkp.id, onClose })
+  // BE: close_fkp() — tipe BA mengikuti tipe_resolusi.
+  const potongTagihan = fkp.resolution?.tipe_resolusi === 'potong_tagihan'
+  const jenisBa = potongTagihan ? 'Pemusnahan' : 'Pemusnahan & Tukar Barang'
 
   return (
     <AttachmentUploadModal
       isOpen
-      onClose={isUploadingBa ? () => { } : onClose}
-      onUpload={handleUpload}
-      isUploading={isUploadingBa}
-      lockedTipeDokumen="berita_acara_pemusnahan_tukar_barang"
+      onClose={isConfirming ? () => { } : onClose}
+      onUpload={(file, tipeDokumen) => runAction(
+        () => fkpApi.uploadAttachment(fkp.id, file, null, tipeDokumen),
+        'Berita Acara berhasil diupload.',
+      )}
+      isUploading={isConfirming}
+      lockedTipeDokumen={potongTagihan
+        ? 'berita_acara_pemusnahan'
+        : 'berita_acara_pemusnahan_tukar_barang'}
       title="Upload Berita Acara Bertanda Tangan"
-      helperText="Upload foto/scan atau file PDF Berita Acara Pemusnahan & Tukar Barang yang sudah ditandatangani semua pihak terkait."
+      helperText={`Upload foto/scan atau file PDF Berita Acara ${jenisBa} yang sudah ditandatangani semua pihak terkait.`}
+    />
+  )
+}
+
+// ── Upload invoice penjualan (pakan ternak / limbah) ─────────────────────────
+function UploadInvoicePenjualanDialog({ fkp, onClose }: Base) {
+  const { runAction, isConfirming } = useFkpRunner({ id: fkp.id, onClose })
+
+  return (
+    <AttachmentUploadModal
+      isOpen
+      onClose={isConfirming ? () => { } : onClose}
+      onUpload={(file, tipeDokumen) => runAction(
+        () => fkpApi.uploadAttachment(fkp.id, file, null, tipeDokumen),
+        'Invoice penjualan berhasil diupload.',
+      )}
+      isUploading={isConfirming}
+      lockedTipeDokumen="invoice_penjualan"
+      title="Upload Invoice Penjualan"
+      helperText="Upload foto/scan atau PDF invoice penjualan (pakan ternak / limbah)."
     />
   )
 }
@@ -393,6 +411,7 @@ export function FulfillmentDialogs({ fkp, modal, onClose, flags, products, sjId 
     case 'teruskan_warehouse': return <TeruskanWarehouseDialog fkp={fkp} onClose={onClose} />
     case 'sj_ship': return <SjShipDialog fkp={fkp} sjId={sjId} onClose={onClose} />
     case 'upload_ba_signed': return <UploadBaDialog fkp={fkp} onClose={onClose} />
+    case 'upload_invoice_penjualan': return <UploadInvoicePenjualanDialog fkp={fkp} onClose={onClose} />
     default: return null
   }
 }

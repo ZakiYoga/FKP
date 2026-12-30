@@ -1,13 +1,15 @@
-import { useEffect, useCallback, useState } from 'react'
-import { X, ChevronLeft, ChevronRight, FileImage, Info, Download, ExternalLink } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { ActionIcon, Button, CloseButton, Loader, Modal } from '@mantine/core'
 import type { FkpAttachment } from '@/types'
 import { useAuthStore } from '@/store/authStore'
 import {
   useAuthenticatedImage,
-  openAuthenticatedFile,
   downloadAuthenticatedFile,
 } from '@/hooks/useAuthenticatedImage'
 import { AuthenticatedImage } from '@/components/AuthenticatedImage'
+import { ZoomableImage } from './ZoomableImage'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 // ─── Tipe Dokumen Labels ──────────────────────────────────────────────────────
 const TIPE_DOKUMEN_LABEL: Record<string, string> = {
@@ -23,6 +25,7 @@ const TIPE_DOKUMEN_LABEL: Record<string, string> = {
   nota_pembelian: 'Nota / Faktur Pembelian',
   surat_jalan: 'Surat Jalan',
   bukti_pembayaran: 'Bukti Pembayaran',
+  invoice_penjualan: 'Invoice Penjualan',
   lainnya: 'Dokumen Lainnya',
 }
 
@@ -31,7 +34,192 @@ function getTipeLabel(tipe: string | null | undefined): string {
   return TIPE_DOKUMEN_LABEL[tipe] ?? tipe.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
 }
 
-// ─── Types ───────────────────────────────────────────────────────────────────
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+// Jenis pratinjau ditentukan dari ekstensi nama file.
+type JenisFile = 'gambar' | 'pdf' | 'video'
+
+function jenisFile(att: FkpAttachment): JenisFile {
+  if (/\.pdf$/i.test(att.nama_file)) return 'pdf'
+  if (/\.(mp4|mov)$/i.test(att.nama_file)) return 'video'
+  return 'gambar'
+}
+
+// Thumbnail: gambar ditampilkan, PDF/video diwakili teks.
+function Thumbnail({ att }: { att: FkpAttachment }) {
+  const jenis = jenisFile(att)
+  if (jenis === 'gambar') {
+    return <AuthenticatedImage src={att.url} alt={att.nama_file} className="h-full w-full object-cover" />
+  }
+  return (
+    <span className="flex h-full w-full items-center justify-center bg-gray-100 dark:bg-gray-700
+                     text-[11px] font-semibold text-gray-600 dark:text-gray-200">
+      {jenis === 'pdf' ? 'PDF' : 'Video'}
+    </span>
+  )
+}
+
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-gray-500 dark:text-gray-400">{label}</dt>
+      <dd className="mt-0.5 text-sm break-words text-gray-900 dark:text-gray-100">{children}</dd>
+    </div>
+  )
+}
+
+// ─── Isi lightbox (di-mount ulang setiap modal dibuka) ────────────────────────
+interface LightboxBodyProps {
+  attachments: FkpAttachment[]
+  initialIndex: number
+  onClose: () => void
+}
+
+function LightboxBody({ attachments, initialIndex, onClose }: LightboxBodyProps) {
+  const [currentIndex, setCurrentIndex] = useState(initialIndex)
+  const current = attachments[currentIndex]
+  const token = useAuthStore((s) => s.token)
+  const { src, isLoading, error } = useAuthenticatedImage(current?.url)
+  const total = attachments.length
+  const hasMultiple = total > 1
+
+  const step = useCallback(
+    (delta: number) => setCurrentIndex((i) => (i + delta + total) % total),
+    [total],
+  )
+
+  useEffect(() => {
+    if (!hasMultiple) return
+    const handleKey = (e: KeyboardEvent) => {
+      // Di dalam video, tombol panah dipakai untuk maju/mundur durasi.
+      if (e.target instanceof HTMLVideoElement) return
+      if (e.key === 'ArrowLeft') step(-1)
+      if (e.key === 'ArrowRight') step(1)
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [hasMultiple, step])
+
+  if (!current) return null
+  const jenis = jenisFile(current)
+
+  return (
+    <div className="flex flex-col lg:flex-row lg:h-[76vh] bg-white dark:bg-gray-800">
+      {/* Kiri: foto */}
+      <div className="relative flex-1 min-h-[55vh] lg:min-h-0 bg-gray-100 dark:bg-gray-900">
+        {isLoading && (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Loader color="gray" />
+          </div>
+        )}
+
+        {!isLoading && error && (
+          <div className="absolute inset-0 flex items-center justify-center px-8 text-center">
+            <p className="text-sm text-gray-600 dark:text-gray-300">Gagal memuat file</p>
+          </div>
+        )}
+
+        {!isLoading && !error && src && (
+          jenis === 'pdf' ? (
+            <iframe key={current.id} src={src} title={current.nama_file} className="absolute inset-0 h-full w-full" />
+          ) : jenis === 'video' ? (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <video key={current.id} src={src} controls className="max-h-full max-w-full" />
+            </div>
+          ) : (
+            <ZoomableImage key={current.id} src={src} alt={current.nama_file} />
+          )
+        )}
+      </div>
+
+      {/* Kanan: informasi */}
+      <aside className="w-full lg:w-72 flex flex-col min-h-0 border-t lg:border-t-0 lg:border-l
+                        border-gray-200 dark:border-gray-700">
+        <div className="flex items-center justify-between px-5 py-3">
+          <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Detail lampiran</h2>
+          <CloseButton onClick={onClose} aria-label="Tutup" />
+        </div>
+
+        <dl className="flex-1 overflow-y-auto px-5 py-2 space-y-3">
+          <InfoRow label="Nama file">{current.nama_file}</InfoRow>
+          {current.ukuran_bytes ? (
+            <InfoRow label="Ukuran">{formatFileSize(current.ukuran_bytes)}</InfoRow>
+          ) : null}
+          <InfoRow label="Diunggah">
+            {new Date(current.uploaded_at).toLocaleString('id-ID', {
+              day: '2-digit', month: 'short', year: 'numeric',
+              hour: '2-digit', minute: '2-digit',
+            })}
+          </InfoRow>
+          <InfoRow label="Tipe dokumen">{getTipeLabel(current.tipe_dokumen)}</InfoRow>
+          {current.keterangan && <InfoRow label="Keterangan">{current.keterangan}</InfoRow>}
+        </dl>
+
+        {hasMultiple && (
+          <div className="px-5 py-3 border-t border-gray-200 dark:border-gray-700">
+            <div className="flex gap-1.5 overflow-x-auto p-0.5">
+              {attachments.map((att, idx) => (
+                <button
+                  key={att.id}
+                  type="button"
+                  onClick={() => setCurrentIndex(idx)}
+                  aria-label={`Lihat lampiran ${idx + 1}`}
+                  aria-current={idx === currentIndex}
+                  title={getTipeLabel(att.tipe_dokumen)}
+                  className={`w-10 h-10 shrink-0 overflow-hidden rounded-md border-2
+                              ${idx === currentIndex
+                      ? 'border-gray-900 dark:border-white'
+                      : 'border-transparent opacity-60 hover:opacity-100'}`}
+                >
+                  <Thumbnail att={att} />
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center justify-between mb-2">
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="md"
+                onClick={() => step(-1)}
+                aria-label="Sebelumnya"
+                title="Sebelumnya"
+              >
+                <ChevronLeft size={18} />
+              </ActionIcon>
+
+              <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">
+                {currentIndex + 1} / {total}
+              </span>
+
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="md"
+                onClick={() => step(1)}
+                aria-label="Berikutnya"
+                title="Berikutnya"
+              >
+                <ChevronRight size={18} />
+              </ActionIcon>
+            </div>
+          </div>
+        )}
+
+        <div className="px-5 py-3 border-t border-gray-200 dark:border-gray-700">
+          <Button fullWidth onClick={() => downloadAuthenticatedFile(current.url, token, current.nama_file)}>
+            Unduh
+          </Button>
+        </div>
+      </aside>
+    </div>
+  )
+}
+
+// ─── AttachmentLightbox ───────────────────────────────────────────────────────
 interface AttachmentLightboxProps {
   attachments: FkpAttachment[]
   initialIndex?: number
@@ -39,308 +227,17 @@ interface AttachmentLightboxProps {
   onClose: () => void
 }
 
-// ─── Hook: useLightbox ───────────────────────────────────────────────────────
-// [FIX] imageLoaded/imageError DIHAPUS dari sini — status loading & error
-// gambar sekarang sepenuhnya dikelola oleh useAuthenticatedImage() per URL
-// (lihat pemakaiannya di komponen di bawah), jadi tidak perlu di-track manual
-// lagi lewat onLoad/onError native <img>.
-function useLightbox(attachments: FkpAttachment[], initialIndex: number, isOpen: boolean, onClose: () => void) {
-  const [currentIndex, setCurrentIndex] = useState(initialIndex)
-
-  useEffect(() => {
-    if (isOpen) {
-      setCurrentIndex(initialIndex)
-    }
-  }, [isOpen, initialIndex])
-
-  const goTo = useCallback((index: number) => {
-    setCurrentIndex(index)
-  }, [])
-
-  const goPrev = useCallback(() => {
-    if (attachments.length <= 1) return
-    goTo((currentIndex - 1 + attachments.length) % attachments.length)
-  }, [currentIndex, attachments.length, goTo])
-
-  const goNext = useCallback(() => {
-    if (attachments.length <= 1) return
-    goTo((currentIndex + 1) % attachments.length)
-  }, [currentIndex, attachments.length, goTo])
-
-  useEffect(() => {
-    if (!isOpen) return
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-      if (e.key === 'ArrowLeft') goPrev()
-      if (e.key === 'ArrowRight') goNext()
-    }
-    window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
-  }, [isOpen, onClose, goPrev, goNext])
-
-  const current = attachments[currentIndex] ?? null
-
-  return { currentIndex, current, goPrev, goNext, goTo }
-}
-
-// ─── AttachmentLightbox ───────────────────────────────────────────────────────
 export function AttachmentLightbox({ attachments, initialIndex = 0, isOpen, onClose }: AttachmentLightboxProps) {
-  const { currentIndex, current, goPrev, goNext, goTo } = useLightbox(attachments, initialIndex, isOpen, onClose)
-  const token = useAuthStore((s) => s.token)
-
-  // [FIX #1] Gambar utama — sebelumnya <img src={current.url} onLoad onError>.
-  // Sekarang pakai hook auth langsung (bukan komponen AuthenticatedImage)
-  // supaya skeleton spinner & error state custom di bawah tetap bisa dipakai.
-  const { src: mainBlobSrc, isLoading: mainLoading, error: mainError } = useAuthenticatedImage(current?.url)
-
-  if (!isOpen || !current) return null
-
-  const hasMultiple = attachments.length > 1
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Detail Lampiran"
-    >
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/80 backdrop-blur-xs"
-        onClick={onClose}
-      />
-
-      {/* Modal container */}
-      <div className="relative z-10 w-full max-w-4xl mx-4 flex flex-col lg:flex-row
-                      bg-white rounded-2xl shadow-2xl overflow-hidden max-h-[76vh]">
-
-        {/* ── Kiri: Foto ──────────────────────────────────────────────── */}
-        <div className="relative flex-1 bg-gray-100 flex items-center justify-center min-h-[280px] lg:min-h-[500px]">
-
-          {/* Loading skeleton */}
-          {mainLoading && (
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="w-12 h-12 rounded-full border-2 border-white/20 border-t-white animate-spin" />
-            </div>
-          )}
-
-          {/* Error state */}
-          {!mainLoading && mainError && (
-            <div className="flex flex-col items-center gap-3 text-white/50 px-8 text-center">
-              <FileImage className="w-12 h-12" />
-              <p className="text-sm">Gagal memuat gambar</p>
-              {/* [FIX #2] href langsung ke current.url diganti onClick,
-                  karena browser tidak bisa kirim header Authorization
-                  lewat navigasi <a href> biasa. */}
-              <button
-                type="button"
-                onClick={() => openAuthenticatedFile(current.url, token)}
-                className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5" /> Buka di tab baru
-              </button>
-            </div>
-          )}
-
-          {/* Image */}
-          {!mainLoading && !mainError && mainBlobSrc && (
-            <img
-              key={current.id}
-              src={mainBlobSrc}
-              alt={current.nama_file}
-              className="w-full h-auto max-h-[70vh] lg:max-h-[80vh] object-contain"
-            />
-          )}
-
-          {/* Prev button */}
-          {hasMultiple && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); goPrev() }}
-              className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full
-                         bg-black/40 hover:bg-black/70 text-white flex items-center justify-center
-                         transition-all hover:scale-110 focus:outline-hidden focus:ring-2 focus:ring-white/50"
-              aria-label="Sebelumnya"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-          )}
-
-          {/* Next button */}
-          {hasMultiple && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); goNext() }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full
-                         bg-black/40 hover:bg-black/70 text-white flex items-center justify-center
-                         transition-all hover:scale-110 focus:outline-hidden focus:ring-2 focus:ring-white/50"
-              aria-label="Selanjutnya"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
-          )}
-
-          {/* Counter */}
-          {hasMultiple && (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2
-                            px-3 py-1 rounded-full bg-black/50 text-white text-xs font-medium">
-              {currentIndex + 1} / {attachments.length}
-            </div>
-          )}
-        </div>
-
-        {/* ── Kanan: Info panel ───────────────────────────────────────── */}
-        <div className="w-full lg:w-72 flex flex-col bg-white z-10">
-
-          {/* Header */}
-          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
-            <div className="flex items-center gap-2 text-gray-700">
-              <Info className="w-4 h-4 text-brand-500 shrink-0" />
-              <span className="text-sm font-semibold">Detail Lampiran</span>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400
-                         hover:text-gray-700 hover:bg-gray-100 transition-colors"
-              aria-label="Tutup"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Info body */}
-          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-            {/* Nama file */}
-            <div>
-              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
-                Nama File
-              </p>
-              <p className="text-xs text-gray-600 font-mono break-all leading-relaxed">
-                {current.nama_file}
-              </p>
-            </div>
-
-            {/* Ukuran file */}
-            {current.ukuran_bytes && (
-              <div>
-                <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
-                  Ukuran
-                </p>
-                <p className="text-sm text-gray-600">
-                  {formatFileSize(current.ukuran_bytes)}
-                </p>
-              </div>
-            )}
-
-            {/* Waktu upload */}
-            <div>
-              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
-                Diunggah
-              </p>
-              <p className="text-sm text-gray-600">
-                {new Date(current.uploaded_at).toLocaleString('id-ID', {
-                  day: '2-digit', month: 'short', year: 'numeric',
-                  hour: '2-digit', minute: '2-digit',
-                })}
-              </p>
-            </div>
-
-            {/* Tipe dokumen */}
-            <div>
-              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
-                Tipe Dokumen
-              </p>
-              <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 text-gray-600">
-                {getTipeLabel(current.tipe_dokumen)}
-              </span>
-            </div>
-
-            {/* Keterangan */}
-            {current.keterangan && (
-              <div>
-                <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
-                  Keterangan
-                </p>
-                <p className="text-sm text-gray-700 leading-relaxed bg-gray-50 rounded-lg px-3 py-2.5">
-                  {current.keterangan}
-                </p>
-              </div>
-            )}
-
-          </div>
-
-          {/* Actions */}
-          <div className="px-5 py-4 border-t border-gray-100 flex gap-2">
-            {/* [FIX #3] "Buka" — href langsung diganti onClick */}
-            <button
-              type="button"
-              onClick={() => openAuthenticatedFile(current.url, token)}
-              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2
-                         text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200
-                         rounded-lg transition-colors"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              Buka
-            </button>
-            {/* [FIX #4] "Unduh" — atribut `download` di <a href> juga tidak
-                bisa kirim Authorization header, jadi diganti onClick yang
-                fetch blob dulu baru trigger download. */}
-            <button
-              type="button"
-              onClick={() => downloadAuthenticatedFile(current.url, token, current.nama_file)}
-              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2
-                         text-sm font-medium text-white bg-brand-600 hover:bg-brand-700
-                         rounded-lg transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Unduh
-            </button>
-          </div>
-
-          {/* Thumbnail strip — hanya tampil jika ada lebih dari 1 */}
-          {hasMultiple && (
-            <div className="px-4 pb-4 border-t border-gray-100 pt-3">
-              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
-                Semua Lampiran
-              </p>
-              <div className="flex gap-1.5 flex-wrap">
-                {attachments.map((att, idx) => (
-                  <button
-                    key={att.id}
-                    type="button"
-                    onClick={() => goTo(idx)}
-                    className={`w-10 h-10 rounded-lg overflow-hidden border-2 transition-all shrink-0
-                                ${idx === currentIndex
-                        ? 'border-brand-500 ring-2 ring-brand-200'
-                        : 'border-transparent hover:border-gray-300 opacity-60 hover:opacity-100'}`}
-                    aria-label={`Lihat lampiran ${idx + 1}`}
-                    title={getTipeLabel(att.tipe_dokumen)}
-                  >
-                    {/* [FIX #5] thumbnail strip — pakai komponen wrapper,
-                        cukup default loading/error bawaannya (tidak perlu
-                        state custom seperti gambar utama). */}
-                    <AuthenticatedImage
-                      src={att.url}
-                      alt={att.nama_file}
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+    <Modal.Root opened={isOpen} onClose={onClose} size="56rem" centered>
+      <Modal.Overlay backgroundOpacity={0.8} />
+      <Modal.Content aria-label="Detail lampiran" radius="md">
+        <Modal.Body p={0}>
+          <LightboxBody attachments={attachments} initialIndex={initialIndex} onClose={onClose} />
+        </Modal.Body>
+      </Modal.Content>
+    </Modal.Root>
   )
-}
-
-// ─── Helper ───────────────────────────────────────────────────────────────────
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 // ─── AttachmentGrid — thumbnail grid dengan trigger lightbox ─────────────────
@@ -349,62 +246,35 @@ interface AttachmentGridProps {
   cols?: 3 | 4 | 5
 }
 
+const COL_CLASS = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' } as const
+
 export function AttachmentGrid({ attachments, cols = 4 }: AttachmentGridProps) {
-  const [lightboxOpen, setLightboxOpen] = useState(false)
-  const [selectedIndex, setSelectedIndex] = useState(0)
-
-  const openAt = (idx: number) => {
-    setSelectedIndex(idx)
-    setLightboxOpen(true)
-  }
-
-  const colClass: Record<number, string> = {
-    3: 'grid-cols-3',
-    4: 'grid-cols-4',
-    5: 'grid-cols-5',
-  }
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
+  const [lastIndex, setLastIndex] = useState(0) // dipertahankan selama animasi tutup
 
   return (
     <>
-      <div className={`grid ${colClass[cols]} gap-2`}>
+      <div className={`grid ${COL_CLASS[cols]} gap-2`}>
         {attachments.map((att, idx) => (
           <button
             key={att.id}
             type="button"
-            onClick={() => openAt(idx)}
-            className="group flex flex-col gap-1 text-left focus:outline-hidden
-                       focus-visible:ring-2 focus-visible:ring-brand-500 rounded-lg"
+            onClick={() => { setLastIndex(idx); setSelectedIndex(idx) }}
+            className="group flex flex-col gap-1 text-left rounded-md
+                       focus-visible:outline-2 focus-visible:outline-gray-500"
             title={getTipeLabel(att.tipe_dokumen)}
           >
-            {/* Thumbnail */}
-            <div className="aspect-square relative overflow-hidden rounded-lg border border-gray-200 dark:border-gray-600
-                            group-hover:border-brand-300 transition-colors">
-              {/* [FIX #6] thumbnail grid utama */}
-              <AuthenticatedImage
-                src={att.url}
-                alt={att.nama_file}
-                className="w-full h-full object-cover transition-transform duration-200
-                           group-hover:scale-105"
-              />
-              {/* Overlay on hover */}
-              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20
-                              flex items-center justify-center transition-all duration-200">
-                <ExternalLink className="w-5 h-5 text-white opacity-0 group-hover:opacity-100
-                                         transition-opacity drop-shadow-lg" />
-              </div>
+            <div className="aspect-square overflow-hidden rounded-md border border-gray-200 dark:border-gray-700
+                            group-hover:border-gray-400 dark:group-hover:border-gray-500">
+              <Thumbnail att={att} />
             </div>
-
-            {/* Tipe dokumen badge */}
             {att.tipe_dokumen && (
-              <span className="text-[10px] text-center px-1.5 py-0.5 rounded truncate
-                   leading-tight w-full font-medium bg-gray-100 dark:bg-gray-700/80 text-gray-600 dark:text-gray-100">
+              <span className="w-full truncate text-[11px] text-center font-medium text-gray-700 dark:text-gray-100">
                 {getTipeLabel(att.tipe_dokumen)}
               </span>
             )}
-
-            {/* Keterangan */}
             {att.keterangan && (
-              <span className="text-[10px] text-center text-gray-400 italic truncate leading-tight px-0.5">
+              <span className="w-full truncate text-[11px] text-center text-gray-500 dark:text-gray-400">
                 {att.keterangan}
               </span>
             )}
@@ -414,9 +284,9 @@ export function AttachmentGrid({ attachments, cols = 4 }: AttachmentGridProps) {
 
       <AttachmentLightbox
         attachments={attachments}
-        initialIndex={selectedIndex}
-        isOpen={lightboxOpen}
-        onClose={() => setLightboxOpen(false)}
+        initialIndex={lastIndex}
+        isOpen={selectedIndex !== null}
+        onClose={() => setSelectedIndex(null)}
       />
     </>
   )

@@ -53,7 +53,7 @@ interface SignaturePickerProps {
 }
 
 /**
- * Pilih ttd tersimpan ATAU tambah ttd baru, lalu satu kolom password. Hanya tampilan:
+ * Pilih ttd tersimpan ATAU tambah ttd baru. Hanya tampilan:
  * seluruh logika ada di useSignatureSigner (prepare / tanganiError / reset).
  */
 export function SignaturePicker({ signer, disabled, className }: SignaturePickerProps) {
@@ -155,29 +155,7 @@ export function SignaturePicker({ signer, disabled, className }: SignaturePicker
         </>
       )}
 
-      <div>
-        <LabeledInput
-          label="Password akun Anda"
-          type="password"
-          required
-          autoComplete="current-password"
-          value={signer.password}
-          error={signer.errPassword ?? undefined}
-          disabled={nonaktif || signer.cooldown.isCoolingDown}
-          onChange={(e) => signer.setPassword(e.target.value)}
-        />
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          Untuk mengonfirmasi tanda tangan. Password tidak disimpan.
-        </p>
-      </div>
-
-      {signer.cooldown.isCoolingDown && (
-        <p className="text-sm text-amber-700 dark:text-amber-300" role="status">
-          Terlalu banyak percobaan password yang salah. Coba lagi dalam {signer.cooldown.remaining}{' '}
-          detik.
-        </p>
-      )}
-      {signer.errorUmum && !signer.cooldown.isCoolingDown && (
+      {signer.errorUmum && (
         <p className="text-sm text-red-600 dark:text-red-400" role="alert">
           {signer.errorUmum}
         </p>

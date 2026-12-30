@@ -1,6 +1,9 @@
 import { type ClassValue, clsx } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-import { format, formatDistanceToNow } from 'date-fns'
+import {
+  addDays, addMonths, differenceInCalendarDays, differenceInMonths,
+  format, formatDistanceToNow, formatDuration, parseISO,
+} from 'date-fns'
 import { id } from 'date-fns/locale'
 import type { ApiError, FkpStatusKey, FkpPrioritas } from '@/types'
 
@@ -28,6 +31,24 @@ export function formatDateTime(dateStr: string | null | undefined): string {
 export function formatRelative(dateStr: string | null | undefined): string {
   if (!dateStr) return '-'
   return formatDistanceToNow(new Date(dateStr), { addSuffix: true, locale: id })
+}
+
+export function formatUmur(totalHari?: number | null, tanggalProduksi?: string | null): string {
+  if (totalHari === null || totalHari === undefined) return '-'
+  if (totalHari <= 7 || !tanggalProduksi) return `${totalHari} hari`
+
+  let durasi: { months?: number; weeks?: number; days: number }
+
+  if (totalHari > 30) {
+    const mulai = parseISO(tanggalProduksi)
+    const akhir = addDays(mulai, totalHari)
+    const months = differenceInMonths(akhir, mulai)
+    durasi = { months, days: differenceInCalendarDays(akhir, addMonths(mulai, months)) }
+  } else {
+    durasi = { weeks: Math.floor(totalHari / 7), days: totalHari % 7 }
+  }
+
+  return `${formatDuration(durasi, { locale: id })} (${totalHari} hari)`
 }
 
 export function getErrorMessage(error: unknown): string {

@@ -67,7 +67,7 @@ function FkpItemCard({ item, idx, canDelete, onDelete, attachments, products }: 
       {/* ── Rekomendasi APSM ──────────────────────────────── */}
       {(item.rekomendasi_penanganan_apsm || item.rekomendasi_kompensasi_apsm
         || item.catatan_apsm || item.persentase_disetujui_apsm != null) && (
-          <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 space-y-1.5">
+          <div className=" border-gray-100 dark:border-gray-700 space-y-1.5">
             <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">
               Rekomendasi APSM
             </p>
@@ -142,25 +142,32 @@ function FkpItemCard({ item, idx, canDelete, onDelete, attachments, products }: 
           </div>
         )}
 
+      {/* ── Lampiran foto dari pengaju ───────────────────── */}
+      {attachments.length > 0 && (
+        <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 space-y-1.5">
+          <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">
+            Lampiran Foto Keluhan
+          </p>
+          <AttachmentGrid attachments={attachments} cols={3} />
+        </div>
+      )}
+
       {/* ── Hasil QC ─────────────────────────────────────── */}
-      {(item.status_item !== 'pending' || item.catatan_qc || item.alasan_penolakan) && (
+      {(item.persentase_disetujui_qc != null || item.catatan_qc || item.alasan_penolakan) && (
         <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 space-y-1.5">
           <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">
             Hasil Investigasi QC
           </p>
-          <div className="flex items-center gap-2 text-xs">
-            {/* BARU — rekomendasi QC, bukan keputusan (keputusan = status di atas,
-              berubah otomatis saat approval terakhir, bukan diisi QC lagi) */}
-            {item.persentase_disetujui_qc != null && (
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-gray-500 dark:text-gray-400 w-28 shrink-0">% Rekomendasi QC</span>
-                <span className="font-medium text-gray-800 dark:text-gray-100">{item.persentase_disetujui_qc}%</span>
-              </div>
-            )}
-          </div>
+          {/* rekomendasi QC, bukan keputusan akhir */}
+          {item.persentase_disetujui_qc != null && (
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-gray-500 dark:text-gray-400 w-28 shrink-0">% Rekomendasi QC</span>
+              <span className="font-medium text-gray-800 dark:text-gray-100">{item.persentase_disetujui_qc}%</span>
+            </div>
+          )}
           {item.alasan_penolakan && (
             <p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-sm px-2 py-1">
-              {item.alasan_penolakan}
+              {item.status_item === 'ditolak' && 'Ditolak QC: '}{item.alasan_penolakan}
             </p>
           )}
           {item.catatan_qc && (
@@ -168,13 +175,6 @@ function FkpItemCard({ item, idx, canDelete, onDelete, attachments, products }: 
               {item.catatan_qc}
             </p>
           )}
-        </div>
-      )}
-
-      {/* Grid foto — tampilkan tipe_dokumen & keterangan */}
-      {attachments.length > 0 && (
-        <div className="pt-1">
-          <AttachmentGrid attachments={attachments} cols={3} />
         </div>
       )}
 

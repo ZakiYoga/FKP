@@ -388,6 +388,7 @@ export function FkpItemFormModal({
                                 ref={field.ref}
                                 disabled={!watchProduk}
                                 error={errors.jenis_kemasan?.message}
+                                className='leading-5'
                             />
                         )}
                     />
@@ -398,6 +399,7 @@ export function FkpItemFormModal({
                         placeholder="1"
                         error={errors.qty?.message}
                         disabled={!watchKemasan}
+                        className='leading-5'
                         {...register('qty')}
                     />
                 </div>
@@ -687,12 +689,13 @@ export function FkpItemFormModal({
                                     <Textarea
                                         value={f.keterangan}
                                         onChange={(e) => updateMeta(idx, 'keterangan', e.target.value)}
-                                        placeholder={{
-                                            foto_keluhan: "Jelaskan kondisi kerusakan atau keluhan produk...",
-                                            foto_sample: "Jelaskan kondisi atau karakteristik sample...",
-                                            foto_expired: "Tuliskan tanggal expired yang tertera...",
-                                            dokumen_lainnya: "Jelaskan informasi atau tujuan dokumen ini...",
-                                        }[f.tipe_dokumen] ?? "Tambahkan keterangan foto..."}
+                                        placeholder="Tambahkan keterangan foto (opsional)"
+                                        // placeholder={{
+                                        //     foto_keluhan: "Jelaskan kondisi kerusakan atau keluhan produk...",
+                                        //     foto_sample: "Jelaskan kondisi atau karakteristik sample...",
+                                        //     foto_expired: "Tuliskan tanggal expired yang tertera...",
+                                        //     dokumen_lainnya: "Jelaskan informasi atau tujuan dokumen ini...",
+                                        // }[f.tipe_dokumen] ?? "Tambahkan keterangan foto (opsional)"}
                                         rows={2}
                                         className="w-full h-12 text-[10px] px-1.5 py-1 border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-brand-400"
                                     />

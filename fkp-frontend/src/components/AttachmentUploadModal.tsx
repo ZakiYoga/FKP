@@ -5,6 +5,7 @@ import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { TIPE_DOKUMEN_OPTIONS } from '@/constants/fkpAttachment'
 import { toast } from '@/lib/toast'
+import { TextInput } from '@mantine/core'
 
 interface Props {
     isOpen: boolean
@@ -39,6 +40,12 @@ export function AttachmentUploadModal({
 
     const isPdf = file?.type === 'application/pdf'
 
+    // Kalau terkunci, selalu ikuti prop (tidak bergantung pada state awal)
+    const tipeTerpilih = lockedTipeDokumen ?? tipeDokumen
+    const lockedLabel =
+        TIPE_DOKUMEN_OPTIONS.find((opt) => opt.value === lockedTipeDokumen)?.label
+        ?? lockedTipeDokumen?.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+
     const resetAndClose = () => {
         if (preview) URL.revokeObjectURL(preview)
         setFile(null)
@@ -65,11 +72,11 @@ export function AttachmentUploadModal({
             toast.error('Pilih file terlebih dahulu.')
             return
         }
-        if (!tipeDokumen) {
+        if (!tipeTerpilih) {
             toast.error('Pilih tipe dokumen terlebih dahulu.')
             return
         }
-        await onUpload(file, tipeDokumen, keterangan)
+        await onUpload(file, tipeTerpilih, keterangan)
         resetAndClose()
     }
 
@@ -82,18 +89,25 @@ export function AttachmentUploadModal({
                     </div>
                 )}
 
-                <Select
-                    label="Tipe Dokumen"
-                    required
-                    value={tipeDokumen}
-                    onChange={(e) => setTipeDokumen(e.target.value)}
-                    disabled={!!lockedTipeDokumen}
-                >
-                    <option value="">— Pilih tipe dokumen —</option>
-                    {TIPE_DOKUMEN_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                </Select>
+                {lockedTipeDokumen ? (
+                    <TextInput
+                        label="Tipe Dokumen"
+                        value={lockedLabel ?? ''}
+                        readOnly
+                    />
+                ) : (
+                    <Select
+                        label="Tipe Dokumen"
+                        required
+                        value={tipeDokumen}
+                        onChange={(e) => setTipeDokumen(e.target.value)}
+                    >
+                        <option value="">— Pilih tipe dokumen —</option>
+                        {TIPE_DOKUMEN_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                    </Select>
+                )}
 
                 {/* ── File picker / preview ─────────────────────────────── */}
                 {!file ? (

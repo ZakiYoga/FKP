@@ -1,6 +1,7 @@
+
 import { useNavigate } from 'react-router-dom'
 import {
-  CheckCircle2, Loader2, Send, AlertTriangle, XCircle, Edit2, Plus,
+  CheckCircle2, Loader2, Send, AlertTriangle, XCircle, Edit2,
   Package, Truck, Banknote, FileText, FlaskConical,
 } from 'lucide-react'
 import { useKodeRole } from '@/store/authStore'
@@ -57,7 +58,7 @@ export function FkpActionCard({
                 {!hasResolusi && (
                   <>
                     <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700">
-                      ⚠️ Total klaim {totalQtyKlaim} (≤ {BATAS_QTY_DIREKTUR}). Buat resolusi
+                      Total klaim {totalQtyKlaim} (≤ {BATAS_QTY_DIREKTUR}). Buat resolusi
                       terlebih dahulu sebelum meneruskan ke RSM.
                     </div>
                     <button className="btn-primary w-full" onClick={() => onOpen('buat_resolusi')}>
@@ -114,7 +115,7 @@ export function FkpActionCard({
         {fkp.status === 'rsm_approval_final' && kodeRole === 'admin_ho' && canCreateResolusi && (
           <>
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700">
-              ⚠️ Resolusi belum dibuat. RSM tidak bisa menyetujui sebelum resolusi ada.
+              Resolusi belum dibuat. RSM tidak bisa menyetujui sebelum resolusi ada.
             </div>
             <button className="btn-primary w-full" onClick={() => onOpen('buat_resolusi')}>
               <FileText className="w-4 h-4" /> Buat Resolusi
@@ -170,7 +171,7 @@ export function FkpActionCard({
             {canCreateResolusi && (
               <>
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700">
-                  ⚠️ Buat resolusi terlebih dahulu sebelum mengajukan ke RSM.
+                  Buat resolusi terlebih dahulu sebelum mengajukan ke RSM.
                 </div>
                 <button className="btn-primary w-full" onClick={() => onOpen('buat_resolusi')}>
                   <FileText className="w-4 h-4" /> Buat Resolusi
@@ -201,7 +202,7 @@ export function FkpActionCard({
         {fkp.status === 'rsm_approval_resolusi' && kodeRole === 'rsm' && (
           <>
             <div className="p-3 rounded-lg text-xs border bg-amber-50 border-amber-200 text-amber-700">
-              ⚠️ Total klaim {totalQtyKlaim} zak/ball/karton (&gt; {BATAS_QTY_DIREKTUR}) — setelah ini
+              Total klaim {totalQtyKlaim} zak/ball/karton (&gt; {BATAS_QTY_DIREKTUR}) — setelah ini
               FKP menunggu persetujuan Direktur.
             </div>
             <button className="btn-primary w-full" onClick={() => onOpen('rsm_resolusi_ok')}>
@@ -235,12 +236,13 @@ export function FkpActionCard({
 
             {/* tukar_barang — alur handoff: Admin HO isi qty →
                 Teruskan ke Warehouse (qty terkunci) → Warehouse buat SJ */}
-            {tipeResolusiAktif === 'tukar_barang' && ['admin_ho', 'superadmin'].includes(kodeRole) && (
-              <button className="btn-outline w-full" onClick={() => onOpen('buat_resolusi')}>
-                <Package className="w-4 h-4" />
-                {qtyTerkunci ? 'Lihat Qty Disetujui' : 'Lengkapi Qty Disetujui'}
-              </button>
-            )}
+            {tipeResolusiAktif === 'tukar_barang' && ['admin_ho', 'superadmin'].includes(kodeRole) &&
+              (qtyTerkunci || !semuaQtyDisetujuiTerisi) && (
+                <button className="btn-outline w-full" onClick={() => onOpen('buat_resolusi')}>
+                  <Package className="w-4 h-4" />
+                  {qtyTerkunci ? 'Lihat Qty Disetujui' : 'Lengkapi Qty Disetujui'}
+                </button>
+              )}
 
             {tipeResolusiAktif === 'tukar_barang' &&
               ['admin_ho', 'superadmin'].includes(kodeRole) &&
@@ -325,12 +327,12 @@ export function FkpActionCard({
 
         {fkp.status === 'in_process' && (
           <>
-            {butuhBaPemusnahan && (
+            {/* {butuhBaPemusnahan && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700">
-                📋 Barang ditandai "Dimusnahkan" — upload dokumen "Berita Acara
+                Barang ditandai "Dimusnahkan" — upload dokumen "Berita Acara
                 Pemusnahan & Tukar Barang" kapan saja sebelum FKP ini ditutup.
               </div>
-            )}
+            )} */}
 
             {/* tukar_barang: kelola Surat Jalan yang sudah ada — lihat kartu "Surat Jalan" di kolom utama */}
             {tipeResolusiAktif === 'tukar_barang' && (
@@ -348,10 +350,13 @@ export function FkpActionCard({
             )}
             {butuhBaPemusnahan && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700">
-                📋 Barang ditandai "Dimusnahkan" — upload dokumen Berita
-                Acara bertanda tangan (lihat kartu di atas) sebelum FKP
+                Barang ditandai "Dimusnahkan" — upload dokumen Berita
+                Acara bertanda tangan (lihat kartu di bawah) sebelum FKP
                 ini bisa ditutup.
               </div>
+            )}
+            {fkp.resolution?.metode_penanganan_fisik === 'dimusnahkan' && (
+              <BeritaAcaraCard fkp={fkp} flags={flags} onOpen={onOpen} />
             )}
             {(kodeRole === 'admin_ho' || kodeRole === 'superadmin') && (
               <button

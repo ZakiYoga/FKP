@@ -14,8 +14,9 @@ import { fkpApi } from '@/api/fkp'
 import { toast } from '@/lib/toast'
 import type { FkpDetail, RekomendasiPenanganan, RekomendasiKompensasi } from '@/types'
 import { useFkpRunner } from '../useFkpRunner'
+import { RsmQtyFields } from './RsmQtyFields'
 import {
-  hitungCloseInfo,
+  hitungCloseInfo, qtyAwalRsm, validasiQtyRsm, buildQtyRsm,
   type DialogGroupProps, type FkpFlags, type ModalTipe, type Product,
 } from '../fkpDetailRules'
 import { MODAL_TTD, MODAL_TITLES, ROLE_APPROVER_TTD, ModalFooter } from '../dialogs/dialogShared'
@@ -146,28 +147,39 @@ function AdminHoReviewDialog({ fkp, flags, onClose }: Base & { flags: FkpFlags }
 // ── Dialog catatan opsional: setujui (RSM/Direktur) dan tutup FKP ────────────
 type OkTipe = 'rsm_investigasi_ok' | 'rsm_resolusi_ok' | 'rsm_final_ok' | 'direktur_ok' | 'close'
 
-function NoteDialog({ fkp, flags, tipe, onClose }: Base & { flags: FkpFlags; tipe: OkTipe }) {
+function NoteDialog({ fkp, flags, products, tipe, onClose }: Base & { flags: FkpFlags; products: Product[]; tipe: OkTipe }) {
   const perluTtd = MODAL_TTD.includes(tipe)
   const signer = useFkpSigner(fkp, tipe)
   const { runAction, runSigned, isConfirming } = useFkpRunner({ id: fkp.id, onClose, signer })
   const [catatan, setCatatan] = useState('')
 
-  // Approval final RSM: penanganan fisik boleh diisi sekalian (prefill dari resolusi).
-  const isRsmFinal = tipe === 'rsm_final_ok'
+  // Approval RSM (final & resolusi): penanganan fisik wajib, prefill dari resolusi.
+  const isiFisik = tipe === 'rsm_final_ok' || tipe === 'rsm_resolusi_ok'
   const [fisikAwal] = useState(() => dariResolusi(fkp.resolution))
   const [fisik, setFisik] = useState(fisikAwal)
   const fisikBerubah = JSON.stringify(fisik) !== JSON.stringify(fisikAwal)
-  const fisikBelumValid = isRsmFinal && !penangananValid(fisik)
+  const fisikBelumValid = isiFisik && (!fisik.metode || !penangananValid(fisik))
+  const isiQty = isiFisik && flags.tipeResolusiAktif === 'tukar_barang'
+  const [qtyAwal] = useState(() => qtyAwalRsm(fkp))
+  const [qty, setQty] = useState(qtyAwal)
+  const qtyBerubah = JSON.stringify(qty) !== JSON.stringify(qtyAwal)
 
   const { requestClose, discardDialog } = useDiscardConfirm(
-    !!catatan.trim() || fisikBerubah, onClose, isConfirming,
+    !!catatan.trim() || fisikBerubah || qtyBerubah, onClose, isConfirming,
   )
+
   // Daftar SJ hanya relevan untuk peringatan Tutup FKP
   const { data: suratJalanList = [] } = useSuratJalanList(tipe === 'close' ? fkp.id : undefined)
   const { closeWarnings, closeBlockers } = hitungCloseInfo(fkp, flags, suratJalanList)
   const id = fkp.id
 
   const confirm = () => {
+    if (isiQty) {
+      const salah = validasiQtyRsm(fkp, qty, products)
+      if (salah) { toast.error(salah); return }
+    }
+    const item_qty_disetujui = isiQty ? buildQtyRsm(fkp, qty) : undefined
+
     switch (tipe) {
       case 'rsm_investigasi_ok':
         return runAction(() => fkpApi.rsmApproveInvestigasi(id, { disetujui: true, catatan: catatan || null }))
@@ -177,9 +189,15 @@ function NoteDialog({ fkp, flags, tipe, onClose }: Base & { flags: FkpFlags; tip
           disetujui: true,
           catatan: catatan || null,
           penanganan_fisik: kePayload(fisik),
+          item_qty_disetujui,
         }, ttd))
       case 'rsm_resolusi_ok':
-        return runSigned((ttd) => fkpApi.rsmApproveResolusi(id, { disetujui: true, catatan: catatan || null }, ttd))
+        return runSigned((ttd) => fkpApi.rsmApproveResolusi(id, {
+          disetujui: true,
+          catatan: catatan || null,
+          penanganan_fisik: kePayload(fisik),
+          item_qty_disetujui,
+        }, ttd))
       case 'direktur_ok':
         return runSigned((ttd) => fkpApi.direkturApprove(id, { disetujui: true, catatan: catatan || null }, ttd))
       case 'close':
@@ -213,7 +231,11 @@ function NoteDialog({ fkp, flags, tipe, onClose }: Base & { flags: FkpFlags; tip
               <p>FKP tetap bisa ditutup — ini hanya pengingat, bukan larangan.</p>
             </div>
           )}
-          {isRsmFinal && (
+          {isiQty && (
+            <RsmQtyFields fkp={fkp} products={products} value={qty}
+              onChange={setQty} disabled={isConfirming} />
+          )}
+          {isiFisik && (
             <PenangananFisikFields value={fisik} onChange={setFisik} disabled={isConfirming} required />
           )}
           <Textarea label="Catatan (opsional)" value={catatan}
@@ -254,6 +276,7 @@ function RequiredNoteDialog({ fkp, tipe, onClose }: Base & { tipe: TolakTipe }) 
       )
       return
     }
+
     switch (tipe) {
       case 'revision': return runAction(() => fkpApi.requestRevision(id, { catatan }))
       case 'reject': return runAction(() => fkpApi.reject(id, { catatan }))
@@ -293,7 +316,7 @@ export function ApprovalDialogs({ fkp, modal, onClose, flags, products }: Dialog
     case 'rsm_final_ok':
     case 'direktur_ok':
     case 'close':
-      return <NoteDialog key={modal} fkp={fkp} flags={flags} tipe={modal} onClose={onClose} />
+      return <NoteDialog key={modal} fkp={fkp} flags={flags} products={products} tipe={modal} onClose={onClose} />
     case 'revision':
     case 'reject':
     case 'rsm_investigasi_tolak':

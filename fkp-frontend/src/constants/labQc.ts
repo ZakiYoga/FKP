@@ -23,4 +23,10 @@ export const LAB_QC_VIEW_ROLES: string[] = ['qc', 'admin_ho', 'rsm', 'direktur',
 export const SATUAN_KIRIMAN: string[] = ['zak', 'ball', 'karton', 'pcs']
 
 /** Satuan stok saat ini: hanya zak atau ball. */
-export const SATUAN_STOK: string[] = ['zak', 'ball']
+// export const SATUAN_STOK: string[] = ['zak', 'ball']
+
+/** Satuan ketikan stok; disimpan dalam ton. */
+export const UNIT_STOK = [
+  { value: 'ton', label: 'Ton' },
+  { value: 'kg', label: 'Kg' },
+]

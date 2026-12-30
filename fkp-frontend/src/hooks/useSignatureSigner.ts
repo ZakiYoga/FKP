@@ -1,15 +1,10 @@
 import { useState } from 'react'
-import { useCooldown } from '@/hooks/useCooldown'
 import { useCreateSignatureAsset, useSignatureAssets } from '@/hooks/useSignatureAssets'
-import {
-  RETRY_DEFAULT_DETIK,
-  mapSignatureError,
-  type SignatureErrorInfo,
-} from '@/lib/signatureError'
+import { mapSignatureError, type SignatureErrorInfo } from '@/lib/signatureError'
 import { validasiNamaTerang } from '@/lib/signatureCanvas'
 import { MAX_ASET_TTD_AKTIF, type TtdPayload } from '@/types/signature'
 
-/** Hitungan gagal password dibagi satu bucket per user di server, jadi satu kunci cooldown di UI. */
+/** Kunci cooldown password; hanya untuk aksi aset yang masih memakai password (nonaktifkan). */
 export const TTD_COOLDOWN_KEY = 'ttd-konfirmasi-password'
 
 export type SignerMode = 'pilih' | 'baru'
@@ -41,31 +36,24 @@ export interface HasilTanganiError {
 }
 
 /**
- * Satu state untuk alur "pilih ttd tersimpan ATAU tambah ttd baru" + password.
+ * Satu state untuk alur "pilih ttd tersimpan ATAU tambah ttd baru".
  *
  * Pakai: `const ttd = await signer.prepare()` sebelum memanggil aksi FKP, dan di catch
- * `signer.tanganiError(e)`. Password hanya hidup di state ini (tidak pernah disimpan
- * di store/storage) dan dikosongkan oleh reset() atau saat password salah.
- *
- * "Tambah ttd baru + aksi" memakai SATU password untuk dua panggilan beruntun:
- * (1) POST /signature-assets lalu (2) aksi dengan ttd_asset_id baru. Setelah aset dibuat,
- * ia otomatis menjadi pilihan, sehingga percobaan ulang bila aksi gagal TIDAK membuat aset kedua.
+ * `signer.tanganiError(e)`. Setelah aset baru dibuat, ia otomatis menjadi pilihan, sehingga
+ * percobaan ulang bila aksi gagal TIDAK membuat aset kedua.
  */
 export function useSignatureSigner(aktif: boolean, opsi: SignerOptions = {}) {
   const assetsQuery = useSignatureAssets({ enabled: aktif })
   const createMutation = useCreateSignatureAsset()
-  const cooldown = useCooldown(TTD_COOLDOWN_KEY)
 
   const [mode, setModeState] = useState<SignerMode>('pilih')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [nama, setNamaState] = useState(opsi.namaDefault ?? '')
   const [png, setPngState] = useState<string | null>(null)
-  const [password, setPasswordState] = useState('')
   const [wajibDipaksa, setWajibDipaksa] = useState(false)
   const [padKey, setPadKey] = useState(0)
 
   const [errorUmum, setErrorUmum] = useState<string | null>(null)
-  const [errPassword, setErrPassword] = useState<string | null>(null)
   const [errNama, setErrNama] = useState<string | null>(null)
   const [errGambar, setErrGambar] = useState<string | null>(null)
 
@@ -80,7 +68,6 @@ export function useSignatureSigner(aktif: boolean, opsi: SignerOptions = {}) {
 
   const bersihkanError = () => {
     setErrorUmum(null)
-    setErrPassword(null)
     setErrNama(null)
     setErrGambar(null)
   }
@@ -88,8 +75,6 @@ export function useSignatureSigner(aktif: boolean, opsi: SignerOptions = {}) {
   const siap =
     !butuhTtd ||
     (!assetsQuery.isLoading &&
-      !cooldown.isCoolingDown &&
-      password.length > 0 &&
       (modeEfektif === 'pilih'
         ? selectedEfektif !== null
         : validasiNamaTerang(nama) === null && png !== null))
@@ -103,21 +88,12 @@ export function useSignatureSigner(aktif: boolean, opsi: SignerOptions = {}) {
     if (!butuhTtd) return undefined
     bersihkanError()
 
-    if (cooldown.isCoolingDown) {
-      setErrorUmum(`Terlalu banyak percobaan. Coba lagi dalam ${cooldown.remaining} detik.`)
-      return fail({ kind: 'terlalu_banyak', message: 'Terlalu banyak percobaan password yang salah.' })
-    }
-    if (!password) {
-      setErrPassword('Password wajib diisi.')
-      return fail({ kind: 'validasi', message: 'Password wajib diisi.' })
-    }
-
     if (modeEfektif === 'pilih') {
       if (!selectedEfektif) {
         setErrorUmum('Pilih tanda tangan terlebih dahulu.')
         return fail({ kind: 'validasi', message: 'Pilih tanda tangan terlebih dahulu.' })
       }
-      return { ttd_asset_id: selectedEfektif, password_konfirmasi: password }
+      return { ttd_asset_id: selectedEfektif }
     }
 
     const errNamaLokal = validasiNamaTerang(nama)
@@ -130,17 +106,11 @@ export function useSignatureSigner(aktif: boolean, opsi: SignerOptions = {}) {
       return fail({ kind: 'gambar_tidak_valid', message: 'Gambar tanda tangan terlebih dahulu.' })
     }
 
-    // Langkah 1: buat aset (password dipakai di sini). Error axios dilempar apa adanya
-    // ke pemanggil → tanganiError().
-    const aset = await createMutation.mutateAsync({
-      nama_terang: nama,
-      png_base64: png,
-      password_konfirmasi: password,
-    })
-    // Aset baru jadi pilihan: percobaan ulang aksi tidak membuat aset kedua.
+    // Error axios dilempar apa adanya ke pemanggil → tanganiError().
+    const aset = await createMutation.mutateAsync({ nama_terang: nama, png_base64: png })
     setSelectedId(aset.id)
     setModeState('pilih')
-    return { ttd_asset_id: aset.id, password_konfirmasi: password }
+    return { ttd_asset_id: aset.id }
   }
 
   /** Tampilkan error di dalam picker bila bisa. Pemanggil menambah toast bila handledInline=false. */
@@ -151,15 +121,6 @@ export function useSignatureSigner(aktif: boolean, opsi: SignerOptions = {}) {
     switch (info.kind) {
       case 'sesi_habis':
         return { handledInline: true, info } // interceptor mengarahkan ke /login
-      case 'password_salah':
-        setErrPassword(info.message)
-        setPasswordState('')
-        return { handledInline: true, info }
-      case 'terlalu_banyak':
-        cooldown.start(info.retryAfterSec ?? RETRY_DEFAULT_DETIK)
-        setErrorUmum(info.message)
-        setPasswordState('')
-        return { handledInline: true, info }
       case 'ttd_tidak_ditemukan':
         setSelectedId(null)
         void assetsQuery.refetch()
@@ -189,7 +150,6 @@ export function useSignatureSigner(aktif: boolean, opsi: SignerOptions = {}) {
     setSelectedId(null)
     setNamaState(opsi.namaDefault ?? '')
     setPngState(null)
-    setPasswordState('')
     setWajibDipaksa(false)
     setPadKey((k) => k + 1) // mengosongkan kanvas dengan me-remount SignaturePad
     bersihkanError()
@@ -207,15 +167,12 @@ export function useSignatureSigner(aktif: boolean, opsi: SignerOptions = {}) {
     butuhTtd,
     siap,
     isBusy: createMutation.isPending,
-    cooldown: { isCoolingDown: cooldown.isCoolingDown, remaining: cooldown.remaining },
     // nilai form
     selectedId: selectedEfektif,
     nama,
-    password,
     padKey,
     // error inline
     errorUmum,
-    errPassword,
     errNama,
     errGambar,
     // aksi
@@ -234,10 +191,6 @@ export function useSignatureSigner(aktif: boolean, opsi: SignerOptions = {}) {
     setPng: (v: string | null) => {
       setErrGambar(null)
       setPngState(v)
-    },
-    setPassword: (v: string) => {
-      setErrPassword(null)
-      setPasswordState(v)
     },
     prepare,
     tanganiError,

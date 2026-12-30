@@ -155,7 +155,12 @@ export const fkpApi = {
   // ttd hanya dikirim saat disetujui (menolak: field diabaikan server dan password tidak diverifikasi)
   rsmApproveFinal: (
     id: string,
-    data: { disetujui: boolean; catatan?: string | null; penanganan_fisik?: PenangananFisikPayload },
+    data: {
+      disetujui: boolean
+      catatan?: string | null
+      penanganan_fisik?: PenangananFisikPayload
+      item_qty_disetujui?: { item_id: string; qty_disetujui: number; alasan_penolakan?: string | null }[]
+    },
     ttd?: TtdPayload,
   ) =>
     api.post<FkpDetail>(`/fkp/${id}/rsm-approve-final`, denganTtd(data, ttd)).then((r) => r.data),
@@ -181,7 +186,12 @@ export const fkpApi = {
   // ttd hanya dikirim saat disetujui
   rsmApproveResolusi: (
     id: string,
-    data: { disetujui: boolean; catatan?: string | null },
+    data: {
+      disetujui: boolean
+      catatan?: string | null
+      penanganan_fisik?: PenangananFisikPayload
+      item_qty_disetujui?: { item_id: string; qty_disetujui: number; alasan_penolakan?: string | null }[]
+    },
     ttd?: TtdPayload,
   ) =>
     api.post<FkpDetail>(`/fkp/${id}/rsm-approve-resolusi`, denganTtd(data, ttd)).then((r) => r.data),

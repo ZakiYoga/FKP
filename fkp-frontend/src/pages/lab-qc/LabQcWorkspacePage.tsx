@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import {
-  Alert, Badge, Button, Group, Loader, Paper, SimpleGrid, Stack, Tabs, Text, TextInput, Textarea,
+  Alert, Badge, Button, Divider, Group, Loader, Paper, SimpleGrid, Stack, Tabs, Text, TextInput, Textarea,
   Title, Tooltip,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
@@ -29,8 +29,12 @@ import type { InvestigasiFormState } from './investigasiForm'
 import { formatHariTanggal, formatTanggal, toDateInputWib } from './format'
 import PageHeader from '@/components/ui/PageHeader'
 import BackButton from '@/components/ui/BackButton'
+import { format } from 'date-fns'
+import { toZonedTime } from 'date-fns-tz'
 
 const LEAVE_MESSAGE = 'Ada perubahan yang belum disimpan. Tinggalkan halaman ini?'
+const TIMEZONE = 'Asia/Jakarta'
+const today = format(toZonedTime(new Date(), TIMEZONE), 'yyyy-MM-dd')
 
 function ReadOnly({ label, value }: { label: string; value: string }) {
   return (
@@ -47,6 +51,18 @@ function Unsaved({ hint }: { hint: string }) {
       <Badge size="xs" variant="light" color="yellow">Belum disimpan</Badge>
     </Tooltip>
   )
+}
+
+function denganDefault(s: InvestigasiFormState): InvestigasiFormState {
+  return {
+    ...s,
+    tanggal_investigasi: s.tanggal_investigasi || today,
+    items: s.items.map((it) => ({
+      ...it,
+      kiriman: { ...it.kiriman, satuan: it.kiriman.satuan || 'zak' },
+      produksi: { ...it.produksi, satuan_produksi: it.produksi.satuan_produksi || 'zak' },
+    })),
+  }
 }
 
 export function LabQcWorkspacePage() {
@@ -84,12 +100,16 @@ export function LabQcWorkspacePage() {
   useEffect(() => {
     dirtyRef.current = dirty
   }, [dirty])
+
+  const bolehEdit =
+    !!fkp && LAB_QC_EDIT_ROLES.includes(kodeRole) && LAB_QC_STATUSES.includes(fkp.status)
+
   useEffect(() => {
     if (!data || dirtyRef.current) return
     const next = toFormState(data)
     setBaseline(next)
-    setForm(next)
-  }, [data])
+    setForm(bolehEdit ? denganDefault(next) : next)
+  }, [data, bolehEdit])
 
   // Peringatan saat menutup/memuat ulang tab dengan perubahan belum tersimpan (kedua tab).
   useEffect(() => {
@@ -283,14 +303,23 @@ export function LabQcWorkspacePage() {
             {/* ── Informasi umum ─────────────────────────────────────── */}
             <Paper withBorder p="md">
               <Title order={5} mb="sm">Informasi umum</Title>
-              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-                <ReadOnly label="Tanggal FKP" value={formatTanggal(data.fkp.tanggal_fkp)} />
-                <ReadOnly label="Asal FKP" value={data.fkp.asal_fkp ?? ''} />
-                <ReadOnly
-                  label="Tanggal diterima QC"
-                  value={formatHariTanggal(data.fkp.tanggal_diterima_qc)}
-                />
+
+              <Stack gap="md">
+                {/* Info baca-saja, urut kronologis */}
+                <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+                  <ReadOnly label="Asal FKP" value={data.fkp.asal_fkp ?? ''} />
+                  <ReadOnly label="Tanggal FKP" value={formatTanggal(data.fkp.tanggal_fkp)} />
+                  <ReadOnly
+                    label="Tanggal diterima QC"
+                    value={formatHariTanggal(data.fkp.tanggal_diterima_qc)}
+                  />
+                </SimpleGrid>
+
+                <Divider />
+
+                {/* Isian */}
                 <TextInput
+                  w={{ base: '100%', sm: 280 }}
                   label="Hari / tanggal investigasi"
                   description={
                     form.tanggal_investigasi ? formatHariTanggal(form.tanggal_investigasi) : undefined
@@ -304,7 +333,6 @@ export function LabQcWorkspacePage() {
                   }}
                 />
                 <Textarea
-                  style={{ gridColumn: '1 / -1' }}
                   label="Catatan umum"
                   autosize
                   minRows={2}
@@ -315,7 +343,7 @@ export function LabQcWorkspacePage() {
                     update((s) => ({ ...s, catatan_umum: v }))
                   }}
                 />
-              </SimpleGrid>
+              </Stack>
             </Paper>
 
             {/* ── Per produk ─────────────────────────────────────────── */}

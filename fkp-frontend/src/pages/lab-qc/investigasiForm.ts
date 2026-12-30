@@ -24,6 +24,7 @@ import type {
 
 /** Nilai NumberInput Mantine: number saat valid, string saat sedang diketik ("12,"). */
 export type NumInput = number | string
+export type UnitStok = 'ton' | 'kg'
 
 // ─── State form ───────────────────────────────────────────────────────────────
 
@@ -69,9 +70,12 @@ export interface ProduksiForm {
   bulky: NumInput
   umur_tepung_terigu: string
   trouble_proses: string
-  catatan: string
-  stok_saat_ini: NumInput
-  satuan_stok: string
+  catatan: string 
+  // stok_saat_ini: NumInput
+  // satuan_stok: string
+  stok: NumInput
+  /** Satuan ketikan saja; yang disimpan selalu ton. */
+  stok_unit: UnitStok
 }
 
 export interface ItemForm {
@@ -106,6 +110,13 @@ export function parseNum(v: NumInput | null | undefined): number | null {
   if (t === '') return null
   const x = Number(t)
   return Number.isFinite(x) ? x : null
+}
+
+/** Nilai ketikan -> ton, dibulatkan 3 desimal (ketelitian 1 kg). */
+export function keTon(v: NumInput, unit: UnitStok): number | null {
+  const x = parseNum(v)
+  if (x === null) return null
+  return Math.round(unit === 'kg' ? x : x * 1000) / 1000
 }
 
 const nul = (v: string): string | null => {
@@ -167,8 +178,10 @@ function toItemForm(it: InvestigasiItem): ItemForm {
       umur_tepung_terigu: str(p.umur_tepung_terigu),
       trouble_proses: str(p.trouble_proses),
       catatan: str(p.catatan),
-      stok_saat_ini: numIn(p.stok_saat_ini),
-      satuan_stok: str(p.satuan_stok),
+      // stok_saat_ini: numIn(p.stok_saat_ini),
+      // satuan_stok: str(p.satuan_stok),
+      stok: numIn(p.stok_ton),
+      stok_unit: 'ton',
     },
   }
 }
@@ -216,8 +229,9 @@ const produksiPayload = (p: ProduksiForm): ProduksiPayload => ({
   umur_tepung_terigu: nul(p.umur_tepung_terigu),
   trouble_proses: nul(p.trouble_proses),
   catatan: nul(p.catatan),
-  stok_saat_ini: parseNum(p.stok_saat_ini),
-  satuan_stok: nul(p.satuan_stok),
+  // stok_saat_ini: parseNum(p.stok_saat_ini),
+  // satuan_stok: nul(p.satuan_stok),
+  stok_ton: keTon(p.stok, p.stok_unit),
 })
 
 /** Baris dianggap kosong bila tanggal, distributor, dan jumlah semuanya kosong (satuan diabaikan; ada default). */
