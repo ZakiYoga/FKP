@@ -290,7 +290,11 @@ async def get_data_umur_per_item(fkp_id: uuid.UUID, db: AsyncSession) -> Dict[uu
     for fkp_item_id, b in bundles.items():
         tgl_produksi = b.produksi.tanggal_produksi if b.produksi else None
         tgl_kirim = b.kiriman.tanggal_kirim if b.kiriman else None
+        p = b.produksi
         out[fkp_item_id] = {
+            "stok_ton": float(p.stok_ton) if p and p.stok_ton is not None else None,
+            "kadar_air": float(p.kadar_air) if p and p.kadar_air is not None else None,
+            "keterangan_retained": p.catatan if p else None,
             "tanggal_kirim": tgl_kirim,
             "umur_di_gudang_hari": hitung_umur_hari(tgl_produksi, tgl_kirim),
             "umur_saat_investigasi_hari": hitung_umur_hari(
@@ -298,6 +302,28 @@ async def get_data_umur_per_item(fkp_id: uuid.UUID, db: AsyncSession) -> Dict[uu
             ),
         }
     return out
+
+
+async def get_saran_bapkp(fkp_id: uuid.UUID, db: AsyncSession) -> Tuple[Optional[date], Optional[str]]:
+    """(tanggal_investigasi, ringkasan hasil uji per produk) untuk prefill form BAPKP."""
+    header, bundles = await _load_bundle(fkp_id, db)
+    if header is None:
+        return None, None
+    items = (
+        await db.execute(
+            select(FkpItem)
+            .where(FkpItem.fkp_id == fkp_id)
+            .options(selectinload(FkpItem.product))
+            .order_by(FkpItem.created_at, FkpItem.id)
+        )
+    ).scalars().all()
+    baris: List[str] = []
+    for it in items:
+        teks = ringkas_hasil_uji(bundles[it.id].hasil_uji if it.id in bundles else None)
+        if teks:
+            nama = it.product.nama_produk if it.product else str(it.id)
+            baris.append(f"{nama}: {teks}")
+    return header.tanggal_investigasi, "\n".join(baris) or None
 
 
 # ─── Penyusun respons (TANPA permission; dipakai juga service PDF Tahap 3) ───

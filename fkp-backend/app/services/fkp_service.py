@@ -1353,7 +1353,7 @@ async def update_fkp(fkp_id, data: FkpUpdate, user, kode_role, db):
     fkp.updated_at = datetime.now(timezone.utc)
     db.add(fkp)
     await db.commit()
-    return await _load_fkp_detail(fkp_id, db)
+    return _filter_internal_documents(await _load_fkp_detail(fkp_id, db), kode_role)
 
 async def _validasi_outlet_milik_distributor(outlet_id, distributor_id, db) -> Outlet:
     r = await db.execute(select(Outlet).where(Outlet.id == outlet_id))
@@ -1460,6 +1460,8 @@ async def delete_fkp_item(fkp_id, item_id, user, kode_role, db):
     jumlah = r2.scalar()
     if jumlah <= 1:
         raise HTTPException(status_code=400, detail="FKP harus memiliki minimal 1 item.")
+    from app.services.sample_service import lepas_sample_item  # lokal: hindari circular
+    await lepas_sample_item(item.id, db)
     await db.delete(item)
     await db.commit()
     return {"detail": "Item berhasil dihapus."}
@@ -1583,10 +1585,13 @@ async def submit_fkp(fkp_id, user, kode_role, db, ttd: Optional[TtdInput] = None
 
     status_akhir = fkp.status
     await kirim_notifikasi_transisi(db, fkp, lama, status_akhir, user)
+    if lama == FkpStatus.DRAFT and kelompok != KELOMPOK_PCS:
+        from app.services.sample_service import notifikasi_sample_saat_diajukan  # lokal: hindari circular
+        await notifikasi_sample_saat_diajukan(fkp, db)
 
     await db.commit()
     await trigger_email_after_transition(db, fkp, lama, status_akhir, user)
-    return await _load_fkp_detail(fkp.id, db)
+    return _filter_internal_documents(await _load_fkp_detail(fkp.id, db), kode_role)
 
 
 async def apsm_review(fkp_id, data: ApsmReviewRequest, user, kode_role, db, ttd: Optional[TtdInput] = None):
@@ -1628,7 +1633,7 @@ async def apsm_review(fkp_id, data: ApsmReviewRequest, user, kode_role, db, ttd:
     await ttd_svc.tanda_tangani_slot(db, fkp, SlotTtd.APSM, user, ttd, kode_role=kode_role)
     await kirim_notifikasi_transisi(db, fkp, lama, FkpStatus.APSM_REVIEWED, user)
     await db.commit()
-    return await _load_fkp_detail(fkp.id, db)
+    return _filter_internal_documents(await _load_fkp_detail(fkp.id, db), kode_role)
 
 async def _hitung_qty_tidak_dihitung(fkp_id, db) -> int:
     """HANYA untuk log/tampilan (qty pcs). Jangan dipakai menentukan jalur."""
@@ -2156,7 +2161,7 @@ async def request_revision(fkp_id, data: RevisionRequest, user, kode_role, db):
 
     await db.commit()
     await trigger_email_after_transition(db, fkp, lama, target_status, user, data.catatan)
-    return await _load_fkp_detail(fkp.id, db)
+    return _filter_internal_documents(await _load_fkp_detail(fkp.id, db), kode_role)
 
 
 async def reject_fkp(fkp_id, data: RejectRequest, user, kode_role, db):
@@ -2201,7 +2206,7 @@ async def reject_fkp(fkp_id, data: RejectRequest, user, kode_role, db):
 
     await db.commit()
     await trigger_email_after_transition(db, fkp, lama, FkpStatus.REJECTED, user, data.catatan)
-    return await _load_fkp_detail(fkp.id, db)
+    return _filter_internal_documents(await _load_fkp_detail(fkp.id, db), kode_role)
 
 
 async def apsm_update_tahap_pcs(fkp_id, data: PcsTahapRequest, user, kode_role, db):

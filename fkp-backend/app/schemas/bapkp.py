@@ -23,7 +23,7 @@ dan tidak lagi menyimpan hari pemeriksaan (dihitung dari tanggal).
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -44,6 +44,13 @@ def _cek_sumber(v: Optional[str]) -> Optional[str]:
     return v
 
 
+class RingkasanPengiriman(BaseModel):
+    """Dihitung dari sample shipment (app/services/sample_ringkasan.py), read-only."""
+    status: Literal["seluruh", "sebagian", "tidak"]
+    rincian: Optional[str] = None
+    peringatan: List[str] = []
+
+
 # ─── INPUT (dikirim FE) ─────────────────────────────────────────────────────
 
 class BapkpCreate(BaseModel):
@@ -54,6 +61,7 @@ class BapkpCreate(BaseModel):
     tanggal_diterima_qc: Optional[date] = None
     catatan_pemeriksaan: Optional[str] = None
     sumber_ketidaksesuaian: Optional[str] = Field(default=None, max_length=20)
+    kesimpulan: Optional[str] = None
 
     @field_validator("sumber_ketidaksesuaian")
     @classmethod
@@ -68,6 +76,7 @@ class BapkpUpdate(BaseModel):
     tanggal_diterima_qc: Optional[date] = None
     catatan_pemeriksaan: Optional[str] = None
     sumber_ketidaksesuaian: Optional[str] = Field(default=None, max_length=20)
+    kesimpulan: Optional[str] = None
 
     @field_validator("sumber_ketidaksesuaian")
     @classmethod
@@ -108,6 +117,10 @@ class BapkpDraftResponse(BaseModel):
     nomor_ba_disarankan: str
     sudah_ada_bapkp: bool   # True kalau FKP ini sudah pernah dibuatkan BAPKP
     sumber_ketidaksesuaian_disarankan: Optional[str] = None   # dari log investigasi QC bila ada
+    tanggal_diterima_qc_disarankan: Optional[date] = None
+    tanggal_pemeriksaan_disarankan: Optional[date] = None
+    catatan_pemeriksaan_disarankan: Optional[str] = None
+    pengiriman: RingkasanPengiriman
 
 
 # ─── OUTPUT: FULL DETAIL (gabungan FKP + BAPKP) ────────────────────────────
@@ -135,6 +148,8 @@ class BapkpResponse(BaseModel):
     tenggat_terpenuhi: Optional[bool] = None   # DIHITUNG, bukan disimpan
     catatan_pemeriksaan: Optional[str] = None
     sumber_ketidaksesuaian: Optional[str] = None
+    pengiriman: RingkasanPengiriman
+    kesimpulan: Optional[str] = None
 
     outlet_nama: Optional[str] = None
     distributor_nama: Optional[str] = None

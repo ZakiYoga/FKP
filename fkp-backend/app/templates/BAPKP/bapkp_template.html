@@ -121,6 +121,8 @@
       .grup td { font-weight: bold; background: #fafafa; }
       .isi { min-height: 22pt; white-space: pre-line; }
       .garis { border-bottom: 0.5pt solid #999; height: 12pt; }
+      /* Catatan pemeriksaan & kesimpulan: minimal 4 baris, memanjang mengikuti isi */
+      .isi-panjang { min-height: 48pt; white-space: pre-line; overflow-wrap: break-word; }
 
       .cb {
         display: inline-block;
@@ -248,8 +250,12 @@
       {% set nama_hari = ['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'] %}
       Berdasarkan Formulir Keluhan Pelanggan tanggal
       <span class="blank">{{ fkp.tanggal_pengajuan | format_date if fkp.tanggal_pengajuan else '__________' }}</span>
-      dari <span class="blank">{{ outlet.nama_toko if outlet and outlet.nama_toko else '______________' }}</span>
-      (via <span class="blank">{{ outlet.distributor_name if outlet and outlet.distributor_name else '______________' }}</span>),
+      {% if outlet %}
+      dari <span class="blank">{{ outlet.nama_toko or '______________' }}</span>
+      (via <span class="blank">{{ distributor_nama or '______________' }}</span>),
+      {% else %}
+      dari <span class="blank">{{ distributor_nama or '______________' }}</span>,
+      {% endif %}
       telah dilakukan pemeriksaan pada hari
       <span class="blank">{{ nama_hari[ba.tanggal_pemeriksaan.weekday()] if ba and ba.tanggal_pemeriksaan else '________' }}</span>
       tanggal <span class="blank">{{ ba.tanggal_pemeriksaan | format_date if ba and ba.tanggal_pemeriksaan else '__________' }}</span>
@@ -279,18 +285,19 @@
             <td class="c">{{ item.qty }} {{ item.jenis_kemasan or '' }}</td>
             <td>{{ item.deskripsi_keluhan or '-' }}</td>
             <td>
-              {% if item.ada_sample_keluhan == 'ada' %}Ada sampel
-              {% elif item.ada_sample_keluhan %}Tidak ada sampel
-              {% else %}-{% endif -%}
-              {% if item.attachments or item.ada_sample_keluhan == 'foto' %}, ada lampiran foto{% endif %}
+              {{ cb(item.ada_sample) }}<span class="cb-label">Ada</span>
+              {{ cb(item.attachments or item.ada_sample_keluhan) }}<span class="cb-label">Foto</span>
+              {% if item.sample_dalam_pengiriman %}<br />(dalam pengiriman){% endif %}
             </td>
           </tr>
           {% endfor %}
           <tr>
             <td colspan="5">
               <strong>Barang FKP dikirim ke SPP:</strong>&nbsp;
-              {{ cb(barang_dikirim_ke_spp is sameas true) }}<span class="cb-label">Ya</span>
-              {{ cb(barang_dikirim_ke_spp is sameas false) }}<span class="cb-label">Tidak</span>
+              {{ cb(pengiriman.status == 'seluruh') }}<span class="cb-label">Ya (keseluruhan)</span>
+              {{ cb(pengiriman.status == 'sebagian') }}<span class="cb-label">Sebagian / sampel</span>
+              {{ cb(pengiriman.status == 'tidak') }}<span class="cb-label">Tidak</span>
+              {% if pengiriman.status == 'sebagian' and pengiriman.rincian %}({{ pengiriman.rincian }}){% endif %}
             </td>
           </tr>
         </tbody>
@@ -359,8 +366,8 @@
         <tr>
           <td colspan="2">
             <strong>Catatan pemeriksaan sampel:</strong>
-            {% if ba and ba.catatan_pemeriksaan %}<div class="isi">{{ ba.catatan_pemeriksaan }}</div>
-            {% else %}<div class="garis"></div><div class="garis"></div>{% endif %}
+            {% if ba and ba.catatan_pemeriksaan %}<div class="isi-panjang">{{ ba.catatan_pemeriksaan }}</div>
+            {% else %}{% for _ in range(4) %}<div class="garis"></div>{% endfor %}{% endif %}
           </td>
         </tr>
         <tr>
@@ -392,8 +399,8 @@
         <tr>
           <td colspan="2">
             <strong>Kesimpulan:</strong>
-            {% if ba and ba.kesimpulan %}<div class="isi">{{ ba.kesimpulan }}</div>
-            {% else %}<div class="garis"></div><div class="garis"></div>{% endif %}
+            {% if ba and ba.kesimpulan %}<div class="isi-panjang">{{ ba.kesimpulan }}</div>
+            {% else %}{% for _ in range(4) %}<div class="garis"></div>{% endfor %}{% endif %}
           </td>
         </tr>
       </table>

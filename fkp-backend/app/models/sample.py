@@ -21,6 +21,12 @@ if TYPE_CHECKING:
 # 1 FkpItem bisa punya lebih dari 1 SampleShipment (mis. dikirim ulang kalau
 # sample pertama rusak/hilang di jalan, atau dibatalkan lalu dikirim ulang).
 
+class JenisKiriman:
+    """Apa yang dikirim. Kondisi segel/terbuka TIDAK menentukan jenis."""
+    SAMPEL = "sampel"   # sebagian isi kemasan; tidak mengurangi kuota unit
+    UTUH   = "utuh"     # satu kemasan penuh (segel ATAU sudah dibuka)
+
+
 class SampleShipment(SQLModel, table=True):
     __tablename__ = "sample_shipments"
 
@@ -50,7 +56,11 @@ class SampleShipment(SQLModel, table=True):
     nomor_resi: Optional[str] = Field(default=None, max_length=100)
     tanggal_kirim: Optional[date] = Field(default=None)
     catatan_pengirim: Optional[str] = Field(default=None)
+    jenis_kiriman: str = Field(default=JenisKiriman.SAMPEL, max_length=10)
+    # UTUH: jumlah kemasan. SAMPEL: jumlah bungkus sampel.
     qty_sample: int = Field(default=1)
+    # Diisi warehouse saat penerimaan; bisa lebih kecil dari qty_sample.
+    qty_diterima: Optional[int] = Field(default=None)
 
     # ── Delivered ──────────────────────────────────────────────────────────
     tanggal_delivered: Optional[datetime] = Field(

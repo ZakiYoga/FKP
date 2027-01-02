@@ -8,9 +8,9 @@ layer WAJIB menyaringnya jadi None sebelum response dikirim ke role outlet/
 distributor/sc_spv — lihat `sample_service._sanitize_for_external()`.
 """
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime, date
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 
 # ─── REQUEST ──────────────────────────────────────────────────────────────────
@@ -21,6 +21,7 @@ class SampleCreate(BaseModel):
     nomor_resi: Optional[str] = None
     tanggal_kirim: Optional[date] = None
     catatan_pengirim: Optional[str] = None
+    jenis_kiriman: Literal["sampel", "utuh"]   # wajib dipilih pengirim
     qty_sample: int = 1
 
     @field_validator("qty_sample")
@@ -34,6 +35,7 @@ class SampleCreate(BaseModel):
 class SampleReceiveRequest(BaseModel):
     nomor_tanda_terima: str
     catatan_warehouse: Optional[str] = None
+    qty_diterima: Optional[int] = Field(default=None, ge=0)  # kosong = sesuai yang dikirim
 
     @field_validator("nomor_tanda_terima")
     @classmethod
@@ -71,7 +73,9 @@ class SampleResponse(BaseModel):
     nomor_resi: Optional[str] = None
     tanggal_kirim: Optional[date] = None
     catatan_pengirim: Optional[str] = None
+    jenis_kiriman: str
     qty_sample: int
+    qty_diterima: Optional[int] = None
 
     tanggal_delivered: Optional[datetime] = None
     dikonfirmasi_delivered_oleh: Optional[uuid.UUID] = None

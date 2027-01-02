@@ -70,8 +70,10 @@ def _context_to_response(context: dict) -> BapkpResponse:
         tenggat_terpenuhi=ba["tenggat_terpenuhi"],
         catatan_pemeriksaan=ba["catatan_pemeriksaan"],
         sumber_ketidaksesuaian=ba["sumber_ketidaksesuaian"],
+        pengiriman=context["pengiriman"],
+        kesimpulan=ba["kesimpulan"],
         outlet_nama=outlet.get("nama_toko"),
-        distributor_nama=outlet.get("distributor_name"),
+        distributor_nama=context["distributor_nama"],
         items=[
             BapkpItemDetail(
                 fkp_item_id=item["id"],

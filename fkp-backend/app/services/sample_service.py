@@ -19,15 +19,15 @@ from typing import List, Optional
 from fastapi import HTTPException
 from sqlmodel import select, func
 from sqlalchemy.orm import selectinload
-from sqlalchemy import or_
+from sqlalchemy import delete, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
 from app.models.distributor import Distributor
-from app.models.fkp import FkpAttachment, FkpComplaint, FkpItem, FkpStatus, SampleStatus
+from app.models.fkp import FkpAttachment, FkpComplaint, FkpItem, FkpStatus, JenisKemasan, SampleStatus
 from app.models.outlet import Outlet
 from app.models.product import ProductCatalog
-from app.models.sample import SampleShipment, SampleStatusLog
+from app.models.sample import JenisKiriman, SampleShipment, SampleStatusLog
 from app.models.user import User
 from app.models.investigasi_qc import FkpInvestigasiQcItem
 from app.schemas.sample import SampleInboxItem, SampleResponse
@@ -38,6 +38,10 @@ from app.services.investigasi_qc_service import ROLES_LIHAT_INVESTIGASI, get_or_
 
 
 ALLOWED_FKP_STATUS_FOR_SAMPLE = [
+    # Draft/need_revision: pengirim boleh mendaftarkan resi sejak membuat FKP.
+    # Selama draft, kiriman tersembunyi dari Sample Masuk (FKP-nya belum terlihat HO).
+    FkpStatus.DRAFT,
+    FkpStatus.NEED_REVISION,
     FkpStatus.SUBMITTED,
     FkpStatus.APSM_REVIEWED,
     FkpStatus.RSM_APPROVAL_INVESTIGASI,
@@ -133,21 +137,28 @@ async def create_sample_shipment(
     item = r_item.scalar_one_or_none()
     if not item:
         raise HTTPException(status_code=404, detail="Item tidak ditemukan atau tidak termasuk dalam FKP ini.")
+    if item.jenis_kemasan == JenisKemasan.PCS:
+        raise HTTPException(status_code=400, detail="Item pcs ditangani APSM, tidak memakai sample shipment.")
 
-    # Kuota: total qty sample AKTIF (bukan cancelled) untuk item ini tidak boleh
-    # melebihi item.qty. Sama dengan sisaKuota() di FE.
-    terpakai = (await db.execute(
-        select(func.coalesce(func.sum(SampleShipment.qty_sample), 0)).where(
-            SampleShipment.fkp_item_id == data.fkp_item_id,
-            SampleShipment.status != "cancelled",
-        )
-    )).scalar_one()
-    sisa = item.qty - terpakai
-    if data.qty_sample > sisa:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Qty sample ({data.qty_sample}) melebihi sisa qty item ini ({max(sisa, 0)}).",
-        )
+    # Kuota hanya untuk kemasan UTUH: sampel (sebagian isi) tidak mengurangi unit.
+    # Kiriman yang sudah diterima dihitung sebesar yang benar-benar sampai, sehingga
+    # kekurangannya bisa dikirim ulang. Sama dengan sisaKuota() di FE.
+    if data.jenis_kiriman == JenisKiriman.UTUH:
+        terpakai = (await db.execute(
+            select(func.coalesce(func.sum(
+                func.coalesce(SampleShipment.qty_diterima, SampleShipment.qty_sample)
+            ), 0)).where(
+                SampleShipment.fkp_item_id == data.fkp_item_id,
+                SampleShipment.jenis_kiriman == JenisKiriman.UTUH,
+                SampleShipment.status != SampleStatus.CANCELLED,
+            )
+        )).scalar_one()
+        sisa = item.qty - terpakai
+        if data.qty_sample > sisa:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Jumlah kemasan utuh ({data.qty_sample}) melebihi sisa qty item ini ({max(sisa, 0)}).",
+            )
 
     # Tautkan ke hasil uji yang SUDAH ada (read-only, tidak membuat baris baru).
     # Kalau QC belum mengisi investigasi untuk item ini, tetap None; examine_sample()
@@ -170,6 +181,7 @@ async def create_sample_shipment(
         nomor_resi=data.nomor_resi,
         tanggal_kirim=data.tanggal_kirim,
         catatan_pengirim=data.catatan_pengirim,
+        jenis_kiriman=data.jenis_kiriman,
         qty_sample=data.qty_sample,
         hasil_uji_id=hasil_uji_id,
     )
@@ -182,12 +194,47 @@ async def create_sample_shipment(
     nama_produk = await _get_item_nama_produk(data.fkp_item_id, db)
     judul = "Sample baru didaftarkan"
     pesan = f"Sample FKP {fkp.nomor_fkp} — {nama_produk} didaftarkan. Resi: {data.nomor_resi or '—'}"
-    for admin_user in await _get_users_by_role(db, "admin_ho"):
-        await _buat_notif(db, admin_user.id, fkp_id, judul, pesan, TipeNotifikasi.SAMPLE)
+    if fkp.status != FkpStatus.DRAFT:  # draft: diberitahukan saat FKP diajukan
+        for admin_user in await _get_users_by_role(db, "admin_ho"):
+            await _buat_notif(db, admin_user.id, fkp_id, judul, pesan, TipeNotifikasi.SAMPLE)
 
     await db.commit()
     await db.refresh(sample)
     return sample
+
+
+# ─── DIPAKAI fkp_service ────────────────────────────────────────────────────
+
+async def notifikasi_sample_saat_diajukan(fkp: FkpComplaint, db: AsyncSession) -> None:
+    """Kiriman yang didaftarkan saat draft baru diberitahukan ketika FKP diajukan."""
+    jumlah = (await db.execute(
+        select(func.count(SampleShipment.id)).where(
+            SampleShipment.fkp_id == fkp.id,
+            SampleShipment.status != SampleStatus.CANCELLED,
+        )
+    )).scalar_one()
+    if jumlah:
+        await notify_roles(
+            db, fkp.id, ["admin_ho"], "Sample baru didaftarkan",
+            f"FKP {fkp.nomor_fkp} diajukan dengan {jumlah} kiriman sample.",
+            TipeNotifikasi.SAMPLE,
+        )
+
+
+async def lepas_sample_item(item_id: uuid.UUID, db: AsyncSession) -> None:
+    """Dipanggil sebelum item dihapus. Menolak bila ada kiriman aktif; yang batal ikut dihapus."""
+    samples = (await db.execute(
+        select(SampleShipment).where(SampleShipment.fkp_item_id == item_id)
+    )).scalars().all()
+    if any(s.status != SampleStatus.CANCELLED for s in samples):
+        raise HTTPException(
+            status_code=400,
+            detail="Item ini punya kiriman sample. Batalkan kirimannya dulu sebelum menghapus item.",
+        )
+    ids = [s.id for s in samples]
+    if ids:
+        await db.execute(delete(SampleStatusLog).where(SampleStatusLog.sample_id.in_(ids)))
+        await db.execute(delete(SampleShipment).where(SampleShipment.id.in_(ids)))
 
 
 # ─── READ ───────────────────────────────────────────────────────────────────
@@ -266,7 +313,17 @@ async def receive_sample(
     if sample.status != "delivered":
         raise HTTPException(status_code=400, detail=f"Sample harus berstatus 'delivered', bukan '{sample.status}'.")
 
+    qty_diterima = sample.qty_sample if data.qty_diterima is None else data.qty_diterima
+    if qty_diterima > sample.qty_sample:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Jumlah diterima ({qty_diterima}) melebihi jumlah dikirim ({sample.qty_sample}).",
+        )
+    if qty_diterima < sample.qty_sample and not (data.catatan_warehouse or "").strip():
+        raise HTTPException(status_code=422, detail="Jumlah diterima kurang: catatan warehouse wajib diisi.")
+
     lama = sample.status
+    sample.qty_diterima = qty_diterima
     sample.status = "received_by_warehouse"
     sample.diterima_oleh = user.id
     sample.nomor_tanda_terima = data.nomor_tanda_terima
@@ -276,7 +333,7 @@ async def receive_sample(
     db.add(sample)
     await _log_transisi(
         db, sample.id, fkp_id, lama, sample.status, user.id,
-        f"Diterima warehouse. No. TT: {data.nomor_tanda_terima}",
+        f"Diterima warehouse {qty_diterima}/{sample.qty_sample}. No. TT: {data.nomor_tanda_terima}",
     )
 
     # [Phase 8 — Notifikasi §12.1] delivered → received_by_warehouse: admin_ho, rsm, superadmin
@@ -404,8 +461,17 @@ async def examine_sample(
 async def cancel_sample(
     fkp_id: uuid.UUID, sample_id: uuid.UUID, data, user: User, kode_role: str, db: AsyncSession
 ) -> SampleShipment:
-    await require_permission(kode_role, "sample.cancel", db)
     sample = await _get_sample_or_404(sample_id, fkp_id, db)
+    fkp = await _get_or_404(fkp_id, db)
+    # Pengirim boleh mengoreksi salah daftar selama FKP masih bisa diedit,
+    # tanpa permission sample.cancel.
+    koreksi_pengirim = (
+        fkp.status in FkpStatus.EDITABLE
+        and sample.sender_id == user.id
+        and sample.status in ("shipped", "delivered")
+    )
+    if not koreksi_pengirim:
+        await require_permission(kode_role, "sample.cancel", db)
 
     if sample.status in SampleStatus.TERMINAL:
         raise HTTPException(status_code=400, detail=f"Sample sudah berstatus terminal ('{sample.status}').")
@@ -439,11 +505,10 @@ async def cancel_sample(
     await _log_transisi(db, sample.id, fkp_id, lama, sample.status, user.id, data.alasan_batal)
 
     # [Phase 8 — Notifikasi §12.1] → cancelled: admin_ho + sender
-    r_fkp = await db.execute(select(FkpComplaint).where(FkpComplaint.id == fkp_id))
-    fkp = r_fkp.scalar_one()
     judul = "Sample dibatalkan"
     pesan = f"Sample FKP {fkp.nomor_fkp} dibatalkan. Alasan: {data.alasan_batal}"
-    await notify_roles(db, fkp_id, ["admin_ho"], judul, pesan, TipeNotifikasi.SAMPLE)
+    if fkp.status != FkpStatus.DRAFT:
+        await notify_roles(db, fkp_id, ["admin_ho"], judul, pesan, TipeNotifikasi.SAMPLE)
     if sample.sender_id != user.id:  # hindari notif dobel kalau yang cancel adalah sender itu sendiri
         await notify_user(db, sample.sender_id, fkp_id, judul, pesan, TipeNotifikasi.SAMPLE)
 
@@ -513,6 +578,9 @@ def _apply_inbox_filters(
     tanggal_dari: Optional[date],
     tanggal_sampai: Optional[date],
 ):
+    # FKP draft belum terlihat oleh HO, begitu juga kirimannya.
+    stmt = stmt.where(FkpComplaint.status != FkpStatus.DRAFT)
+
     if statuses:
         stmt = stmt.where(SampleShipment.status.in_(statuses))
 
@@ -652,6 +720,8 @@ async def get_samples_summary(user: User, kode_role: str, db: AsyncSession) -> d
     rows = (
         await db.execute(
             select(SampleShipment.status, func.count(SampleShipment.id))
+            .join(FkpComplaint, FkpComplaint.id == SampleShipment.fkp_id)
+            .where(FkpComplaint.status != FkpStatus.DRAFT)
             .group_by(SampleShipment.status)
         )
     ).all()

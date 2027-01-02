@@ -36,6 +36,7 @@ import logging
 import uuid
 from datetime import date, datetime, timezone
 from typing import Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
@@ -47,6 +48,7 @@ from app.models.fkp import FkpAttachment, FkpItem, FkpStatus, FkpStatusLog
 from app.models.bapkp import FkpBapkp, SumberKetidaksesuaian
 from app.models.distributor import Distributor
 from app.models.outlet import Outlet
+from app.models.sample import SampleShipment
 from app.models.user import User
 
 from app.schemas.bapkp import (
@@ -57,13 +59,16 @@ from app.schemas.bapkp import (
 )
 
 from app.services.permission_service import require_permission
+from app.services.sample_ringkasan import ringkas_pengiriman
 from app.services.pdf_utils import get_user_nama, load_file_base64, nama_hari_id
 # Reuse konstanta/helper fkp_service -- jangan duplikasi.
 from app.services.fkp_service import _ROLE_GLOBAL_ACCESS, _get_or_404
 from app.services.investigasi_qc_service import (
+    ROLES_LIHAT_INVESTIGASI,
     STATUS_QC_BOLEH_ISI,
     format_umur_hari,
     get_data_umur_per_item,
+    get_saran_bapkp,
 )
 from app.services.fkp_pdf_service import (
     ambil_ttd_aktif,
@@ -73,6 +78,7 @@ from app.services.fkp_pdf_service import (
     tentukan_jalur_tampilan,
     terapkan_aturan_apsm_satu_slot,
     _get_user_id_log,
+    _get_tanggal_diterima_qc,
 )
 
 from app.utils.bapkp_number import generate_nomor_ba
@@ -106,6 +112,11 @@ def _assert_role_boleh_akses_bapkp(kode_role: str) -> None:
         )
 
 
+async def _load_shipments(fkp_id: uuid.UUID, db: AsyncSession) -> List[SampleShipment]:
+    r = await db.execute(select(SampleShipment).where(SampleShipment.fkp_id == fkp_id))
+    return list(r.scalars().all())
+
+
 def _hitung_tenggat_terpenuhi(
     tanggal_pengajuan: Optional[date], tanggal_diterima_qc: Optional[date]
 ) -> Optional[bool]:
@@ -113,6 +124,23 @@ def _hitung_tenggat_terpenuhi(
     if not tanggal_pengajuan or not tanggal_diterima_qc:
         return None
     return (tanggal_diterima_qc - tanggal_pengajuan).days < 7
+
+def _validasi_urutan_tanggal(
+    pengajuan: Optional[datetime], diterima: Optional[date], periksa: Optional[date]
+) -> None:
+    """tanggal keluhan <= diterima QC <= pemeriksaan (yang kosong dilewati)."""
+    urutan = [
+        ("tanggal keluhan", pengajuan.date() if pengajuan else None),
+        ("tanggal diterima QC", diterima),
+        ("tanggal pemeriksaan", periksa),
+    ]
+    terisi = [(n, t) for n, t in urutan if t is not None]
+    for (nama_a, a), (nama_b, b) in zip(terisi, terisi[1:]):
+        if b < a:
+            raise HTTPException(
+                status_code=422, detail=f"{nama_b} tidak boleh lebih awal dari {nama_a}."
+            )
+
 
 def parse_sumber_dari_catatan(catatan: Optional[str]) -> Optional[str]:
     """'Sumber: internal. ...' -> 'internal'. Nilai tak dikenal / 'None' -> None."""
@@ -182,7 +210,19 @@ async def get_bapkp_draft(
         for item in items
     ]
 
+    # Data investigasi internal: hanya untuk role yang boleh melihatnya.
+    tgl_investigasi, catatan_saran = None, None
+    if kode_role in ROLES_LIHAT_INVESTIGASI:
+        tgl_investigasi, catatan_saran = await get_saran_bapkp(fkp_id, db)
+    diterima = await _get_tanggal_diterima_qc(db, fkp)
+
+    pengiriman, _ = ringkas_pengiriman(items, await _load_shipments(fkp_id, db))
+
     return BapkpDraftResponse(
+        pengiriman=pengiriman,
+        tanggal_diterima_qc_disarankan=diterima.date() if isinstance(diterima, datetime) else diterima,
+        tanggal_pemeriksaan_disarankan=tgl_investigasi,
+        catatan_pemeriksaan_disarankan=catatan_saran,
         fkp_id=fkp.id,
         nomor_fkp=fkp.nomor_fkp,
         tanggal_pengajuan=fkp.tanggal_pengajuan.date() if fkp.tanggal_pengajuan else None,
@@ -227,6 +267,8 @@ async def create_bapkp(
             detail="FKP ini sudah memiliki BAPKP. Gunakan endpoint update (PATCH) untuk mengubahnya.",
         )
 
+    _validasi_urutan_tanggal(fkp.tanggal_pengajuan, data.tanggal_diterima_qc, data.tanggal_pemeriksaan)
+
     nomor_ba = data.nomor_ba or await generate_nomor_ba(db)
 
     bapkp = FkpBapkp(
@@ -236,6 +278,7 @@ async def create_bapkp(
         tanggal_diterima_qc=data.tanggal_diterima_qc,
         catatan_pemeriksaan=data.catatan_pemeriksaan,
         sumber_ketidaksesuaian=data.sumber_ketidaksesuaian,
+        kesimpulan=data.kesimpulan,
         dibuat_oleh=user.id,
     )
     db.add(bapkp)
@@ -282,6 +325,15 @@ async def update_bapkp(
                 detail=f"{field} tidak dapat dikosongkan setelah BAPKP dibuat.",
             )
         setattr(bapkp, field, value)
+    # Field opsional: boleh dikosongkan (null).
+    if "kesimpulan" in data.model_fields_set:
+        bapkp.kesimpulan = data.kesimpulan
+
+    if data.model_fields_set & {"tanggal_pemeriksaan", "tanggal_diterima_qc"}:
+        fkp = await _get_or_404(fkp_id, db)
+        _validasi_urutan_tanggal(
+            fkp.tanggal_pengajuan, bapkp.tanggal_diterima_qc, bapkp.tanggal_pemeriksaan
+        )
     bapkp.updated_at = datetime.now(timezone.utc)
     db.add(bapkp)
 
@@ -345,6 +397,8 @@ async def build_bapkp_context(fkp_id: uuid.UUID, db: AsyncSession, upload_dir: s
 
     umur_per_item = await get_data_umur_per_item(fkp_id, db)
 
+    pengiriman, kiriman_per_item = ringkas_pengiriman(fkp_items, await _load_shipments(fkp_id, db))
+
     merged_items: List[Dict] = []
     for src in fkp_items:
         item_attachments = att_by_item.get(src.id, [])
@@ -377,6 +431,9 @@ async def build_bapkp_context(fkp_id: uuid.UUID, db: AsyncSession, upload_dir: s
             "batch_number": src.batch_number,
             "deskripsi_keluhan": src.deskripsi_keluhan,
             "ada_sample_keluhan": src.ada_sample_keluhan,
+            # Keterangan pelapor ATAU sudah ada kiriman yang didaftarkan.
+            "ada_sample": src.ada_sample_keluhan == "ada" or kiriman_per_item[src.id]["ada_kiriman"],
+            "sample_dalam_pengiriman": kiriman_per_item[src.id]["dalam_pengiriman"],
             # kondisi KEMASAN sample menurut pelapor (FkpItem); BAPKP tidak menulisnya.
             "kondisi_sample": src.kondisi_sample,
             "kondisi_lainnya_aktif": kondisi_lainnya_aktif,
@@ -386,6 +443,9 @@ async def build_bapkp_context(fkp_id: uuid.UUID, db: AsyncSession, upload_dir: s
             "umur_produk": format_umur_hari(umur.get("umur_saat_investigasi_hari")),
             "tanggal_dikirim": umur.get("tanggal_kirim"),
             "lama_di_gudang_spp": format_umur_hari(umur.get("umur_di_gudang_hari")),
+            "stok_ton": umur.get("stok_ton"),
+            "kadar_air": umur.get("kadar_air"),
+            "keterangan_retained": umur.get("keterangan_retained"),
             "foto_types": list(foto_types),
             "attachments": lampiran,
         })
@@ -443,6 +503,7 @@ async def build_bapkp_context(fkp_id: uuid.UUID, db: AsyncSession, upload_dir: s
             "tenggat_terpenuhi": _hitung_tenggat_terpenuhi(tanggal_pengajuan_date, bapkp.tanggal_diterima_qc),
             "catatan_pemeriksaan": bapkp.catatan_pemeriksaan,
             "sumber_ketidaksesuaian": bapkp.sumber_ketidaksesuaian,
+            "kesimpulan": bapkp.kesimpulan,
             "dibuat_oleh": bapkp.dibuat_oleh,
             "created_at": bapkp.created_at,
             "updated_at": bapkp.updated_at,
@@ -454,13 +515,16 @@ async def build_bapkp_context(fkp_id: uuid.UUID, db: AsyncSession, upload_dir: s
             "email": outlet.email if outlet else None,
             "distributor_name": distributor.nama_perusahaan if distributor else None,
         } if outlet else None,
+        # Di luar "outlet": FKP tanpa outlet (diajukan distributor) tetap punya distributor.
+        "distributor_nama": distributor.nama_perusahaan if distributor else None,
         "items": merged_items,
+        "pengiriman": pengiriman,
         "submitted_by_name": submitted_by_name,
         "apsm_name": apsm_name,
         "marketing_name": marketing_name,
         "direktur_name": direktur_name,
         "rsm_final_name": rsm_final_name,
-        "generated_at": datetime.now(timezone.utc),
+        "generated_at": datetime.now(ZoneInfo("Asia/Jakarta")),
     }
 
 

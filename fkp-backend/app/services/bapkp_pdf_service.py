@@ -104,10 +104,6 @@ async def generate_bapkp_pdf(
     context = await build_bapkp_context(fkp_id, db, upload_dir=upload_dir)
     context["logo_base64"] = load_logo_base64()
 
-    for it in context["items"]:
-        row = it if isinstance(it, dict) else vars(it)
-        print("DEBUG kondisi:", repr(row.get("kondisi_sample")), repr(row.get("kondisi_lainnya_aktif")), "keys:", list(row.keys()))
-
     pdf_bytes = generate_bapkp_pdf_from_context(context)
 
     nomor_ba = context["ba"]["nomor_ba"]
